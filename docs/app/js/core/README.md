@@ -16,6 +16,83 @@ npm test          # node --test tests/*.test.js
 | `joints.js` | recovering the cuts between the voussoirs of a stored example |
 | `trace.js` | turning two traced curves into voussoirs |
 | `units.js` | scale from a reference length, unit systems, formatting |
+| `reinforcement.js` | local tension-only FRCM capacity, reinforced N–M domain and static LoT search |
+
+## Reinforcement prototype
+
+The **Reinforcement** panel uses the catalogue in `data/materials/frcm.json`,
+transcribed from `Abaco_FRCM.xlsx`, worksheet `Abaco FRCM`, rows 5–18.
+It contains 11 complete fibre/matrix systems. Manufacturer links, reference
+stresses, missing values, direction restrictions and the documented Olympus
+single-ply restriction are retained. The catalogue's 250 mm net width is a
+comparison default, not a certified list of commercial widths. Net width is
+editable; the two steel tapes default to 300 mm. Equivalent fibre thickness
+belongs to the product. It is not mortar thickness.
+
+Choose fibre, manufacturer, system and active direction; set strip width,
+adjacent strip count, ply count and selected stress. Draw an open polyline or
+use **Follow profile** to pick two positions on the selected face. Every strip
+belongs to one Z layer. Copying to another layer is explicit. Editing a strip
+does not retrace its geometry; select it and use **Apply properties to selected**.
+The polyline and a snapshot of its material properties are saved in the project.
+
+In **Heyman**, enable **Include reinforcement**. Black/green retains the original
+domain; blue shows the reinforced domain. The geometrical safety factor remains
+the **unreinforced** GSF. Reinforced admissibility is a separate N–M check.
+**Find admissible LoT at current H** searches the free start position and reaction
+split; imposed A–B points remain fixed. **Find reinforced H range** scans the
+current thrust slider limits and refines the edges of a numerically found band.
+A boundary at a scan limit is truncated. Failure to find a numerical candidate
+is not a proof of non-existence. Superimposed Z curves retain common H/width;
+combined sections count each layer's reinforcement once.
+
+### Section equilibrium and assumptions
+
+Compression is negative. At each joint the actual force-polygon ray is resolved
+normal to the joint: N is not its resultant magnitude. If the total resultant
+crosses at eccentricity e along the joint, M = N e. The original domain is
+|M| <= -N h for N <= 0, with joint half-depth h.
+
+The prototype retains no-tension, unlimited-compression masonry and assumes
+effective bond and anchorage. A strip can carry 0 <= Tf <= Tmax, with
+Tmax = width × adjacent strips × equivalent fibre thickness × plies × selected
+stress. Catalogue dimensions stay in mm, stresses in MPa and optional total
+force caps in kN, independently of project units. Width must fit within the
+structural depth along Z. Weights and loads are unaffected.
+
+At a crossed joint, the fibre capacity is projected onto its normal, accounting
+for the local polyline tangent. A shared polyline vertex counts once. Coverage
+is accepted only at the selected face (within a 5% joint-depth drawing tolerance)
+and idealised at that face. Remote intersections of infinite joint lines do not
+activate strips. Terminal sections assume effective anchorage; no anchorage
+length is inferred from the traced length.
+
+For normal tensile capacities Ti at positions yi measured from mid-depth,
+equilibrium is N = -C + sum(Ti) and M = -C ym + sum(Ti yi), with C >= 0 and
+-h <= ym <= h. Eliminating the masonry compression position gives:
+
+    N <= sum(Timax)
+    N h - sum(Timax) h + sum(Timax yi) <= M
+    M <= -N h + sum(Timax) h + sum(Timax yi)
+
+Thus a fibre adds moment capacity on its tensile branch, rather than adding
+its maximum force to every load state. The search uses the existing positive-H
+compressive funicular family. The displayed required fibre force is its normal
+component, not a constitutive strain solution. This is an ideal static capacity
+model, not a finite-compression strain-compatibility analysis.
+
+No automatic reduction from reference to design strength is made. The user
+chooses the stress and may impose an additional total force cap. Debonding,
+radial peeling on curved surfaces, slip and finite masonry compression are not
+checked. This is a comparison prototype, consistent with the scope stated in
+the supplied abacus. For the physical checks that an ideal-bond model omits,
+see CNR-DT 215/2018, sections 4.5 and 4.5.1.2:
+https://www.cnr.it/it/node/9347 .
+
+Reinforced mechanisms, Poleni/domes and reinforcement export to Abaqus are
+deferred. Entering **Mechanism** switches reinforcement off and restores the
+original analysis; an improved static domain is not interpreted as a reinforced
+collapse mechanism.
 
 ## The construction
 

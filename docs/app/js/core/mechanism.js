@@ -80,8 +80,10 @@ export function bestLineForThrust(seq, joints, thrust, opt = {}) {
   const startJoint = mid(last) >= mid(first) ? last : first;
   const endJoint = startJoint === last ? first : last;
 
-  const evaluate = (s, split) => {
+  const evaluate = (u, split) => {
     const fp = forcePolygon(seq.weights, [total * thrust, -total * split]);
+    const range = opt.startRange?.(fp, startJoint) ?? [0, 1];
+    const s = range[0] + u * (range[1] - range[0]);
     const lot = freeThrustLine(fp, seq.centroids, startJoint, endJoint, s, seq.actionDirs);
     if (!lot.points || lot.points.length < 2) return null;
     const crossings = jointCrossings(lot.points, joints);
@@ -90,7 +92,8 @@ export function bestLineForThrust(seq, joints, thrust, opt = {}) {
       if (!c) return null;                       // a joint never crossed
       clearance = Math.min(clearance, c.s, 1 - c.s);
     }
-    return { lot, fp, crossings, clearance, s, split };
+    if (opt.clearance) clearance = opt.clearance({ lot, fp, crossings });
+    return { lot, fp, crossings, clearance, s, split, u };
   };
 
   let best = null;
@@ -112,8 +115,8 @@ export function bestLineForThrust(seq, joints, thrust, opt = {}) {
     // Close in around the best so far, keeping the window inside the domain.
     const ds = (sHi - sLo) / 4;
     const dp = (pHi - pLo) / 4;
-    sLo = Math.max(0, best.s - ds);
-    sHi = Math.min(1, best.s + ds);
+    sLo = Math.max(0, best.u - ds);
+    sHi = Math.min(1, best.u + ds);
     pLo = Math.max(0.02, best.split - dp);
     pHi = Math.min(0.98, best.split + dp);
   }

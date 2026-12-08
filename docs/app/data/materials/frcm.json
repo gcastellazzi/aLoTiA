@@ -1,0 +1,298 @@
+{
+  "source": "Abaco_FRCM.xlsx, Abaco FRCM!B5:V18",
+  "basis": "Comparative study; stresses are not automatically design values. Widths are editable study defaults, not a complete list of commercial sizes.",
+  "products": [
+    {
+      "id": "frcm-8",
+      "manufacturer": "Mapei",
+      "system": "Mapegrid B 250 + Planitop HDM Restauro",
+      "format": "Rete",
+      "fibre": "Basalto",
+      "mass": 250,
+      "pitch": [
+        6,
+        6
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.039,
+        "Trama": 0.039
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": null,
+      "referenceStress": null,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": null,
+      "notes": "Massa della rete apprettata. Candidato: σ del sistema non verificata.",
+      "source": "https://cdnmedia.mapei.com/docs/librariesprovider2/products-documents/1_01032_mapegrid-b-250_it-it_1d36047af702419484f97b7bbad3c850.pdf?sfvrsn=1468e574_0"
+    },
+    {
+      "id": "frcm-9",
+      "manufacturer": "Kimia",
+      "system": "Kimitech BS ST 200 System + Basic MALTA M15/F",
+      "format": "Rete",
+      "fibre": "Basalto",
+      "mass": 304,
+      "pitch": [
+        20,
+        20
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.035,
+        "Trama": 0.035
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 1182,
+      "referenceStress": 1182,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": null,
+      "notes": "Massa totale; 97 g/m² di appretto. σ dichiarata per laterizio.",
+      "source": "https://www.kimia.it/assets/pdf/st_190286_kimitech_bs_st_200_it_r02.pdf"
+    },
+    {
+      "id": "frcm-10",
+      "manufacturer": "Kerakoll",
+      "system": "GeoSteel Grid 200 + GeoCalce F Antisismico (Geosteel FRM)",
+      "format": "Rete",
+      "fibre": "Basalto + acciaio inox AISI 304",
+      "mass": 200,
+      "pitch": [
+        17,
+        17
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.032,
+        "Trama": 0.032
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 945,
+      "referenceStress": 945,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": null,
+      "notes": "Massa approssimata, con rivestimento. σ dichiarata per laterizio.",
+      "source": "https://products.kerakoll.com/yep-repository/kerakoll/media/Geosteel_Grid_200_2025_ita.pdf"
+    },
+    {
+      "id": "frcm-11",
+      "manufacturer": "FibreNet",
+      "system": "C-MATRIX C225N15-S + EPOCA CALCE-NHL 115",
+      "format": "Rete",
+      "fibre": "Carbonio",
+      "mass": 206,
+      "pitch": [
+        16,
+        16
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.058,
+        "Trama": 0.058
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 1137,
+      "referenceStress": 1137,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": null,
+      "notes": "Massa rete secca. σ caratteristica per laterizio.",
+      "source": "https://fibrenet.it/wp-content/uploads/FB-09-SYS-010-IT-01-C-MATRIX-C225N15-S.pdf"
+    },
+    {
+      "id": "frcm-12",
+      "manufacturer": "G&P Intech",
+      "system": "M C-NET 220 BL (C-NET 220 BL + CONCRETE ROCK S)",
+      "format": "Rete",
+      "fibre": "Carbonio",
+      "mass": 218,
+      "pitch": [
+        15,
+        15
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.06,
+        "Trama": 0.06
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 1074.79,
+      "referenceStress": 1074.79,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": null,
+      "notes": "109 + 109 g/m² nelle due direzioni. σ caratteristica per laterizio.",
+      "source": "https://www.gpintech.com/wp-content/uploads/2024/05/Sistema-con-rete-in-fibra-di-carbonio-M-C-NET-220-BL-Sch.-Tec.-FS06-MC-NET220-BL.pdf"
+    },
+    {
+      "id": "frcm-13",
+      "manufacturer": "Mapei",
+      "system": "FRCM System Mapegrid G 220 + Planitop HDM Maxi",
+      "format": "Rete",
+      "fibre": "Vetro AR",
+      "mass": 250,
+      "pitch": [
+        21,
+        21
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.036,
+        "Trama": 0.036
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 901,
+      "referenceStress": 901,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": null,
+      "notes": "Massa della rete apprettata. σ caratteristica per laterizio.",
+      "source": "https://cdnmedia.mapei.com/docs/librariesprovider2/products-documents/22_06154_frcm-system-mapegrid-g_it-it_cad8b76adeaa4f91838b929d62788112.pdf?sfvrsn=c1f3e169_0"
+    },
+    {
+      "id": "frcm-14",
+      "manufacturer": "FibreNet",
+      "system": "C-MATRIX G220N15-S + EPOCA CALCE-NHL 115",
+      "format": "Rete",
+      "fibre": "Vetro AR",
+      "mass": 200,
+      "pitch": [
+        12,
+        12
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.038,
+        "Trama": 0.038
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 382,
+      "referenceStress": 382,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": null,
+      "notes": "Massa rete secca. σ caratteristica per laterizio.",
+      "source": "https://fibrenet.it/wp-content/uploads/FB-09-SYS-002-IT-01-C-MATRIX-G220N15-S.pdf"
+    },
+    {
+      "id": "frcm-15",
+      "manufacturer": "Olympus",
+      "system": "OLY MESH GLASS 320 FRCM SYSTEM",
+      "format": "Rete",
+      "fibre": "Vetro AR",
+      "mass": 320,
+      "pitch": [
+        20,
+        20
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.045,
+        "Trama": 0.045
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 973.18,
+      "referenceStress": 973.18,
+      "stressDirections": [
+        "Ordito",
+        "Trama"
+      ],
+      "maxPlies": 1,
+      "notes": "La scheda riporta al massimo una rete sovrapposta. σ caratteristica per laterizio.",
+      "source": "https://www.olympus-italia.com/wp-content/uploads/2026/02/OLY-MESH-GLASS-320-FRCM-SYSTEM-EN.pdf"
+    },
+    {
+      "id": "frcm-16",
+      "manufacturer": "Sika",
+      "system": "SikaWrap-340 G Grid AR + Sika MonoTop-722 Mur",
+      "format": "Rete",
+      "fibre": "Vetro AR",
+      "mass": 281,
+      "pitch": [
+        14.9,
+        16
+      ],
+      "equivalentThickness": {
+        "Ordito": 0.063,
+        "Trama": 0.051
+      },
+      "defaultDirection": "Ordito",
+      "defaultWidth": 250,
+      "defaultStress": 632,
+      "referenceStress": 632,
+      "stressDirections": [
+        "Ordito"
+      ],
+      "maxPlies": null,
+      "notes": "Massa secca 281; rivestita 335 g/m². σ caratteristica solo in ordito.",
+      "source": "https://ita.sika.com/dms/getdocument.get/5e4a6b45-0b94-4cbf-ae09-a39bf21bbbfe/sikawrap_-340_g_gridar.pdf"
+    },
+    {
+      "id": "frcm-17",
+      "manufacturer": "Kerakoll",
+      "system": "GeoSteel G600 + GeoCalce F Antisismico",
+      "format": "Nastro",
+      "fibre": "Acciaio galvanizzato",
+      "mass": 670,
+      "pitch": [
+        6.369426751592356,
+        null
+      ],
+      "equivalentThickness": {
+        "Longitudinale": 0.084
+      },
+      "defaultDirection": "Longitudinale",
+      "defaultWidth": 300,
+      "defaultStress": 1767,
+      "referenceStress": 1767,
+      "stressDirections": [
+        "Longitudinale"
+      ],
+      "maxPlies": null,
+      "notes": "ETA 19/0325. Larghezza nastro 300 mm. σ di sistema dichiarata per laterizio.",
+      "source": "https://products.kerakoll.com/yep-repository/kerakoll/media/Geosteel_G600_ITA_2024.pdf"
+    },
+    {
+      "id": "frcm-18",
+      "manufacturer": "Kerakoll",
+      "system": "GeoSteel G1200 + GeoCalce F Antisismico",
+      "format": "Nastro",
+      "fibre": "Acciaio galvanizzato",
+      "mass": 1200,
+      "pitch": [
+        3.184713375796178,
+        null
+      ],
+      "equivalentThickness": {
+        "Longitudinale": 0.169
+      },
+      "defaultDirection": "Longitudinale",
+      "defaultWidth": 300,
+      "defaultStress": 807,
+      "referenceStress": 807,
+      "stressDirections": [
+        "Longitudinale"
+      ],
+      "maxPlies": null,
+      "notes": "ETA 19/0325. Larghezza nastro 300 mm. σ di sistema dichiarata per laterizio.",
+      "source": "https://products.kerakoll.com/yep-repository/kerakoll/media/Geosteel_G1200_ITA_2024.pdf"
+    }
+  ]
+}

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aLOTofImaginArches — funicular analysis of masonry arches</title>
 <link rel="stylesheet" href="../css/ui-kit.css">
-<link rel="stylesheet" href="css/app.css?v=20261112-context-help">
+<link rel="stylesheet" href="css/app.css?v=20261208-frcm">
 </head>
 <body>
 
@@ -40,6 +40,7 @@
       <button class="tab active" id="tabGeom" role="tab">Geometry</button>
       <button class="tab" id="tabLot" role="tab">LoT</button>
       <button class="tab" id="tabMech" role="tab">Mechanism</button>
+      <button class="tab" id="tabReinforcement" role="tab">Reinforcement</button>
     </div>
     <div class="pane" id="paneGeom">
     <section data-area="project">
@@ -393,6 +394,47 @@
           forces, which is the whole of Hooke&rsquo;s sentence.</p>
       </section>
     </div>
+    <div class="pane" id="paneReinforcement" hidden>
+      <section data-area="reinforcement-material">
+        <h2>Composite system</h2>
+        <label>Fibre <select id="rfFibre"></select></label>
+        <label>Manufacturer <select id="rfManufacturer"></select></label>
+        <label>System and matrix <select id="rfProduct"></select></label>
+        <label>Active direction <select id="rfDirection"></select></label>
+        <p id="rfProductInfo" class="meta"></p>
+        <p data-help-for="#rfProduct" data-help-title="FRCM catalogue" class="hint">Catalogue imported from Abaco_FRCM.xlsx. These are comparison values, not automatically design strengths. Equivalent fibre thickness is a product property, not the applied mortar thickness. Product widths are study defaults; use the linked manufacturer sheet to confirm available sizes.</p>
+      </section>
+      <section data-area="reinforcement-size">
+        <h2>Strip properties</h2>
+        <label>Width of one strip (mm) <input id="rfWidth" type="number" min="0" step="any" value="250"></label>
+        <div class="row">
+          <label>Adjacent strips <input id="rfCount" type="number" min="1" step="1" value="1"></label>
+          <label>Superimposed plies <input id="rfPlies" type="number" min="1" step="1" value="1"></label>
+        </div>
+        <label>Selected stress (MPa) <input id="rfStress" type="number" min="0" step="any"></label>
+        <label>Optional total force cap (kN) <input id="rfCap" type="number" min="0" step="any" placeholder="No additional cap"></label>
+        <p id="rfCapacity" class="meta"></p>
+        <p data-help-for="#rfCap" data-help-title="Available tensile force" class="hint">Area = width × adjacent strips × equivalent fibre thickness × plies. Maximum force = area × selected stress, reduced by the optional cap for the entire strip set. All capacities are tension-only. Effective bond and anchorage are assumed: debonding, radial peeling and slip are not calculated. Fibre orientation follows the drawn strip. Multiple plies scale the area only within the adopted idealisation and documented product restrictions.</p>
+      </section>
+      <section data-area="reinforcement-draw">
+        <h2>Position and coverage</h2>
+        <label>Z layer <select id="rfLayer"></select></label>
+        <label>Face <select id="rfFace"><option value="intrados">Intrados</option><option value="extrados">Extrados</option></select></label>
+        <div class="row"><button id="rfTrace">Draw polyline</button><button id="rfFollow">Follow profile</button></div>
+        <div class="row"><button id="rfFinish">Finish</button><button id="rfCancel">Cancel drawing</button></div>
+        <p data-help-for="#rfFollow" data-help-title="Drawing reinforcement" class="hint">Follow profile: pick two points on the selected face; the strip follows the joints between them. Draw polyline: click consecutive points, with snap to the face, then Finish or Enter. Escape cancels. Coverage is local: only joints crossed on the selected face receive capacity, with effective anchorage assumed at strip ends. Width is along Z and must fit inside the layer.</p>
+        <p id="rfStatus" class="meta" role="status"></p>
+        <ul id="rfList" class="reinforcement-list"></ul>
+        <div class="row"><button id="rfUpdate">Apply properties to selected</button><button id="rfCopy">Copy selected to layer</button></div>
+      </section>
+      <section data-area="reinforcement-analysis">
+        <h2>Reinforced equilibrium</h2>
+        <button id="rfFind">Find admissible LoT at current H</button>
+        <button id="rfRange">Find reinforced H range</button>
+        <p data-help-for="#rfFind" data-help-title="Reinforced equilibrium search" class="hint">Enable Include reinforcement in the Heyman view. At fixed H, the free end position and reaction split are searched using the reinforced N–M domain. With A and B imposed only H can change. H-range search reports a numerical admissibility interval within the stated scan limits; it is not an analysis of reinforced mechanisms. Z layers can be checked separately or combined; superimposed curves retain common H/width. Poleni reinforcement is deferred.</p>
+        <p id="rfSearchStatus" class="meta" role="status"></p>
+      </section>
+    </div>
     <div class="pane" id="paneMech" hidden>
     <section id="mechanismSection" data-area="mechanism">
       <h2>Mechanism</h2>
@@ -541,6 +583,10 @@
       </div>
       <canvas id="solid" hidden></canvas>
       <canvas id="plot" hidden></canvas>
+      <div id="heymanControls" class="plotbuild" hidden>
+        <label><input id="includeReinforcement" type="checkbox"> Include reinforcement</label>
+        <span class="reading">Ideal bond · comparison model</span>
+      </div>
       <div class="texttab tablepane" id="blockTablePane" hidden>
         <div class="blocktable">
           <div class="blockgroups">
@@ -713,6 +759,6 @@ Plain text, with **bold**, *emph*, _underline_ and
     &middot; Giovanni Castellazzi, DICAM, University of Bologna</p>
 </footer>
 
-<script type="module" src="js/app.js?v=20261126-z-export"></script>
+<script type="module" src="js/app.js?v=20261208-frcm"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 {
- "generated": "2026-11-06",
- "count": 10,
+ "generated": "2026-12-08",
+ "count": 11,
  "examples": [
   {
    "file": "example_1_circular_arch.json",
@@ -65,6 +65,22 @@
    "loads": 0,
    "kB": 237,
    "about": "Seven voussoirs drawn corner by corner over a figure, with both ends of the line imposed at the springings."
+  },
+  {
+   "file": "FRCM_reinforced_circular_arch.json",
+   "name": "FRCM reinforced circular arch",
+   "format": "session",
+   "blocks": 16,
+   "joints": 17,
+   "groups": [
+    "ring"
+   ],
+   "units": "SI",
+   "frame": "physical",
+   "image": null,
+   "loads": 0,
+   "kB": 14,
+   "about": "An ideal-bond comparison: a thin 16-block circular arch with Kimia FRCM strips on intrados and extrados. Toggle reinforcement in Heyman and compare the original and extended static admissibility domains."
   },
   {
    "file": "Example_3_Delicate_arch_sunset.json",

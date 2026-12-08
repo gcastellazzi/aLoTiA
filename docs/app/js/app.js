@@ -1,4 +1,7 @@
 import { installContextHelp } from './render/context-help.js';
+import { reinforcementControls, drawReinforcedSection } from './render/reinforcement-controls.js?v=20261208-frcm';
+import { jointReinforcements, sectionPoint, reinforcedAssessment, reinforcedDomain,
+  findReinforcedLine } from './core/reinforcement.js?v=20261208-frcm';
 import { settlementMotion, settlementTransforms } from './core/settlement.js';
 import { figureFont, setFigureFont } from './render/fonts.js';
 /**
@@ -45,11 +48,11 @@ import {
 import {
   SYSTEMS, unitsPerPixel, scaleModel, format, archDimensions,
   convertModel, conversionFactors,
-} from './core/units.js?v=20261112-settlement';
+} from './core/units.js?v=20261208-frcm';
 
 import {
   serialise, deserialise, suggestedName, FORMAT,
-} from './core/persist.js?v=20261112-settlement';
+} from './core/persist.js?v=20261208-frcm';
 import { abaqusInput, layerAbutments } from './core/abaqus.js?v=20261126-z-export';
 import {
   multiplierInput, mechanismMultiplier, minimumMultiplier, rotationCentres,
@@ -60,7 +63,7 @@ import {
 import {
   bestLineForThrust, constrainedLine, collapseRange, analyse, imposedBand,
   displacedConfiguration, displaced, freezeBranch, lineWithFrozenBranch, hingeAt, bodies, bodyOfBlock,
-} from './core/mechanism.js?v=20261111-regions';
+} from './core/mechanism.js?v=20261208-frcm';
 import {
   ringStudySamples, ringBands, thicknesses, heymanPoint, heymanDomain, thirdMiddleBand,
   heymanGeometricalSafety,
@@ -78,6 +81,15 @@ const DATA = 'data/examples/';
 
 const el = (id) => document.getElementById(id);
 const ui = {
+  tabReinforcement: el('tabReinforcement'), paneReinforcement: el('paneReinforcement'),
+  includeReinforcement: el('includeReinforcement'), heymanControls: el('heymanControls'),
+  rfFibre: el('rfFibre'), rfManufacturer: el('rfManufacturer'), rfProduct: el('rfProduct'),
+  rfDirection: el('rfDirection'), rfProductInfo: el('rfProductInfo'), rfWidth: el('rfWidth'),
+  rfCount: el('rfCount'), rfPlies: el('rfPlies'), rfStress: el('rfStress'), rfCap: el('rfCap'),
+  rfCapacity: el('rfCapacity'), rfLayer: el('rfLayer'), rfFace: el('rfFace'), rfTrace: el('rfTrace'),
+  rfFollow: el('rfFollow'), rfFinish: el('rfFinish'), rfCancel: el('rfCancel'), rfStatus: el('rfStatus'),
+  rfList: el('rfList'), rfUpdate: el('rfUpdate'), rfCopy: el('rfCopy'), rfFind: el('rfFind'),
+  rfRange: el('rfRange'), rfSearchStatus: el('rfSearchStatus'),
   poleniLayerControls: el('poleniLayerControls'), poleniLayerSelect: el('poleniLayerSelect'),
   poleniStart: el('poleniStart'), poleniWidthMode: el('poleniWidthMode'),
   poleniRadius: el('poleniRadius'), poleniChord: el('poleniChord'),
@@ -234,6 +246,7 @@ plotAx.title = 'Plots';
 
 /** Everything the drawing depends on. */
 const state = {
+  reinforcementEnabled: false,
   model: null,
   layers: { selection: 'all', overlayLayer: null, settings: {}, normalizedBase: null, overlayThrust: 50 },
   layerContext: null, layerSolutions: [],
@@ -306,6 +319,150 @@ const GROUP_COLOURS = [
   '#8ecae6', '#ffb703', '#90be6d', '#f28482', '#b8a1e3', '#80cbc4',
   '#f6bd60', '#a3b18a', '#cdb4db', '#adb5bd',
 ];
+
+const reinforcementEditor = reinforcementControls(ui, state, {
+  layerLabel, draw, log: appendLog,
+  changed() { state.plotFitKey = null; recompute(); fitForceView(); draw(); },
+  disarm() {
+    if (state.trace) state.trace.armed = null;
+    state.profiles.current = null; state.profiles.picking = false;
+    state.newBlock = null; state.forces.placing = false; state.ends.picking = null;
+    state.ref.picking = false; state.measurements.picking = false; state.threePointRing.picking = null;
+    state.pickingAxis = false;
+  },
+});
+
+function reinforcementActive() {
+  return state.reinforcementEnabled && !ui.poleni.checked && !angularMode()
+    && state.layers.selection !== EQUIVALENT_LAYER && !ui.mechOn.checked && !ui.showMech.checked;
+}
+function reinforcementCapacities(m = analysisModel(), key = editingLayer()) {
+  return jointReinforcements(m, state.model, key, state.system);
+}
+function currentReinforcedAssessment(m = analysisModel(), fp = state.fp, crossings = state.crossings, key = editingLayer()) {
+  return reinforcedAssessment(m, fp, crossings, reinforcementCapacities(m, key));
+}
+function reinforcementMode(enabled) {
+  state.reinforcementEnabled = !!enabled;
+  ui.includeReinforcement.checked = !!enabled;
+  ui.startPos.min = enabled ? '-100' : '0'; ui.startPos.max = enabled ? '200' : '100';
+  ui.startPos.step = enabled ? 'any' : '1'; ui.split.step = enabled ? 'any' : '1';
+  ui.split.min = enabled ? '0' : '5'; ui.split.max = enabled ? '100' : '95';
+  for (const slider of [ui.thrust, ui.thrustM, ui.thrustP]) slider.step = enabled ? 'any' : '0.01';
+  if (enabled) {
+    ui.mechOn.checked = false; ui.showMech.checked = false; state.mech = null; state.alpha = null;
+    ui.settlementOn.checked = false; state.frozenBranch = null;
+  }
+  state.plotFitKey = null;
+}
+function reinforcedStart(s) {
+  ui.startPos.min = String(Math.min(0, Math.floor(s * 100)));
+  ui.startPos.max = String(Math.max(100, Math.ceil(s * 100)));
+  ui.startPos.value = String(s * 100);
+}
+
+/** Search only the static family; no hinge or kinematic state is inferred from
+ * a reinforced domain boundary. Overlay searches keep exactly one common H/t. */
+async function searchReinforcement(range = false) {
+  if (!state.model?.blocks?.length || state.model.frame?.coordinates !== 'physical') {
+    ui.rfSearchStatus.textContent = 'Create and calibrate the arch first.'; return;
+  }
+  if (angularMode() || ui.poleni.checked || state.layers.selection === EQUIVALENT_LAYER) {
+    ui.rfSearchStatus.textContent = 'Select one Z layer, combined layers or superimposed Z curves. Poleni and equivalent mechanism layers are outside this prototype.'; return;
+  }
+  reinforcementMode(true); recompute();
+  const signature = () => JSON.stringify([state.model, state.forces, state.system, state.layers.selection,
+    state.layers.overlayLayer, state.ends.A, state.ends.B, ui.thrust.value, ui.startPos.value, ui.split.value, ui.imposeEnds.checked]);
+  const originalSignature = signature();
+  const overlay = state.layers.selection === 'overlay';
+  const contexts = overlay ? state.layerSolutions.map((r) => ({ model: r.model, key: r.key,
+    forces: forcesInLayer(state.regionAnalysis.forces, r.key, state.model), width: r.t,
+    settings: { ...state.layers.settings[r.key] } })) : [{ model: analysisModel(), key: editingLayer(),
+    forces: analysisForces(), width: 1, settings: { A: state.ends.A, B: state.ends.B,
+      imposed: ui.imposeEnds.checked, startPos: Number(ui.startPos.value), split: Number(ui.split.value) } }];
+  if (!contexts.length || contexts.some((c) => c.model.analysisIssue || !c.model.joints?.length)) {
+    ui.rfSearchStatus.textContent = 'A structural joint chain is required in every selected layer.'; return;
+  }
+  for (const c of contexts) { c.seq = blocksLike(c.model, c.forces); c.capacities = reinforcementCapacities(c.model, c.key); }
+  const base = overlay ? state.layers.normalizedBase : analysisBasePole()?.[0];
+  const current = overlay ? base * thrustRangeFactor(ui.thrust.value, state.thrustRangeMax) : Math.abs(state.pole?.[0]);
+  if (!(base > 0) || !(current > 0)) { ui.rfSearchStatus.textContent = 'No equilibrium family available.'; return; }
+  const solve = (value) => contexts.map((c) => {
+    const H = value * c.width;
+    if (c.settings.imposed && c.settings.A && c.settings.B) {
+      const got = solveLayer(c.model, c.forces, c.settings, H);
+      return got.lot ? { ...got, ...reinforcedAssessment(c.model, got.fp, got.crossings, c.capacities) } : null;
+    }
+    const total = c.seq.weights.reduce((s, v) => s + forceY(v), 0);
+    return findReinforcedLine(c.model, c.seq, H / total, c.capacities);
+  });
+  const fits = (rows) => rows.length > 0 && rows.every((r) => r && r.clearance >= -1e-8);
+  ui.rfFind.disabled = true; ui.rfRange.disabled = true;
+  ui.rfSearchStatus.textContent = 'Searching reinforced equilibrium…';
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    let chosen = current, rows = solve(current), band = null;
+    if (range) {
+      const lo = base / state.thrustRangeMax, hi = base * state.thrustRangeMax;
+      let seed = fits(rows) ? current : null;
+      for (let i = 0; i <= 40 && seed === null; i++) {
+        const value = lo + (hi - lo) * i / 40;
+        if (fits(solve(value))) seed = value;
+        if (i % 4 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      if (seed === null) { ui.rfSearchStatus.textContent = 'No admissible state found by the numerical scan within the current H slider limits. This is not a proof of non-existence.'; return; }
+      const edge = async (good, bad) => {
+        if (fits(solve(bad))) return bad;
+        for (let i = 0; i < 17; i++) {
+          const middle = (good + bad) / 2;
+          if (fits(solve(middle))) good = middle; else bad = middle;
+          if (i % 4 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        return good;
+      };
+      band = { min: await edge(seed, lo), max: await edge(seed, hi), lo, hi };
+      chosen = (band.min + band.max) / 2; rows = solve(chosen);
+      if (!fits(rows)) { chosen = seed; rows = solve(chosen); }
+    }
+    if (!fits(rows)) {
+      ui.rfSearchStatus.textContent = contexts.some((c) => c.settings.imposed)
+        ? 'The imposed A–B family is not admissible at this H. Use the H-range search.'
+        : 'No admissible line found at this H. Try the H-range search or revise coverage/capacity.';
+      return;
+    }
+    if (signature() !== originalSignature || !state.reinforcementEnabled) {
+      ui.rfSearchStatus.textContent = 'The model or controls changed during the search. Run the search again.'; return;
+    }
+    setThrustSlider(50 + 50 * Math.log(chosen / base) / Math.log(state.thrustRangeMax));
+    if (overlay) state.layers.overlayThrust = Number(ui.thrust.value);
+    contexts.forEach((c, i) => {
+      if (rows[i].s == null) return;
+      if (overlay) state.layers.settings[c.key] = { ...c.settings, mechOn: false, startPos: rows[i].s * 100, split: rows[i].split * 100 };
+      else { reinforcedStart(rows[i].s); ui.split.value = String(rows[i].split * 100); }
+    });
+    if (overlay) restoreLayer();
+    recompute(); fitForceView(); state.plotFitKey = null;
+    if (state.selectedJoint === null) state.selectedJoint = 0;
+    showSide('heyman'); draw();
+    const unit = overlay ? `${SYSTEMS[state.system].force.label}/${SYSTEMS[state.system].length.label}` : SYSTEMS[state.system].force.label;
+    ui.rfSearchStatus.textContent = band
+      ? `${overlay ? 'Common H/t' : 'H'} interval ≈ ${band.min.toPrecision(5)}–${band.max.toPrecision(5)} ${unit}; showing ${chosen.toPrecision(5)}. Scan limits: ${band.lo.toPrecision(4)}–${band.hi.toPrecision(4)}; an edge at a scan limit is truncated. Ideal bond; static admissibility only.`
+      : `Admissible equilibrium found at ${overlay ? 'common H/t' : 'H'} = ${chosen.toPrecision(5)} ${unit}. Ideal bond.`;
+  } catch (e) { ui.rfSearchStatus.textContent = `Search unavailable: ${e.message}`; }
+  finally { ui.rfFind.disabled = false; ui.rfRange.disabled = false; }
+}
+
+ui.rfFind.addEventListener('click', () => searchReinforcement(false));
+ui.rfRange.addEventListener('click', () => searchReinforcement(true));
+ui.includeReinforcement.addEventListener('change', () => {
+  if (ui.includeReinforcement.checked && (state.model?.frame?.coordinates !== 'physical'
+    || ui.poleni.checked || angularMode() || state.layers.selection === EQUIVALENT_LAYER)) {
+    ui.includeReinforcement.checked = false;
+    ui.rfStatus.textContent = 'Reinforcement requires calibrated Z-layer geometry. Select a Z layer or combined / superimposed Z curves.';
+    showPanel('reinforcement'); return;
+  }
+  reinforcementMode(ui.includeReinforcement.checked); recompute(); draw();
+});
 
 function clearPlotState({ keepStudy = false } = {}) {
   state.selectedJoint = null;
@@ -501,9 +658,10 @@ function restoreLayer() {
   state.ends = { A: s.A ?? null, B: s.B ?? null, picking: null, construction: null };
   ui.imposeEnds.checked = !!s.imposed;
   ui.imposeEnds2.checked = !!s.imposed;
-  ui.startPos.value = String(s.startPos ?? 50);
+  if (state.reinforcementEnabled) reinforcedStart((s.startPos ?? 50) / 100);
+  else ui.startPos.value = String(s.startPos ?? 50);
   ui.split.value = String(s.split ?? 50);
-  ui.mechOn.checked = !!s.mechOn;
+  ui.mechOn.checked = !state.reinforcementEnabled && !!s.mechOn;
   setThrustSlider(state.layers.selection === 'overlay'
     ? state.layers.overlayThrust ?? 50 : s.thrust ?? 50);
 }
@@ -723,6 +881,7 @@ function reportLayers() {
         : `${layerLabel(angularMode() ? state.layers.selection : Number(state.layers.selection))} — other layers shown faintly.`;
   reportAngularControls();
   reportSettlementControls();
+  reinforcementEditor.report();
 }
 function changeLayer(selection, overlayLayer = state.layers.overlayLayer) {
   rememberLayer();
@@ -929,7 +1088,9 @@ function recomputeOverlay() {
   for (const field of [ui.thrustValue, ui.thrustValueM, ui.thrustValueP]) field.textContent = text;
   state.layerSolutions.forEach((r) => {
     const li = document.createElement('li'); li.style.color = r.colour;
-    const admissible = r.crossings?.every((c) => c && c.inside);
+    const admissible = reinforcementActive()
+      ? currentReinforcedAssessment(r.model, r.fp, r.crossings, r.key).admissible
+      : r.crossings?.every((c) => c && c.inside);
     li.textContent = `${layerLabel(angularMode() ? r.key : Number(r.key))} · H = ${format(r.H, 'force', state.system)} · `
       + (!r.lot ? 'pick A and B for this layer' : !r.crossings ? 'no chain: admissibility unavailable'
         : admissible ? 'admissible' : 'not admissible');
@@ -1747,11 +1908,13 @@ async function loadCatalogue() {
  * densities, which are settings rather than work.
  */
 function newWork() {
+  reinforcementMode(false);
   resetLayers();
   ui.regionRole.value = 'structure';
   state.regionMotion = null;
   ui.poleniLayerSelect.value = 'new'; ui.poleniRadius.value = ''; ui.poleniStart.value = '0'; ui.poleniWidthMode.value = 'tapered';
   state.model = null;
+  reinforcementEditor.reset();
   state.image = null;
   state.imageData = null;
   setImagePerspective(0, 0);
@@ -1877,6 +2040,7 @@ async function loadExample(file) {
   }
   resetLayers();
   state.model = model;
+  reinforcementMode(false); reinforcementEditor.reset();
   state.consistent = consistency(model);
   clearPlotState();
   ensureGroups();
@@ -2279,6 +2443,12 @@ function drawAlphaPicks() {
 
 function reportMechanism(thrustFraction) {
   const m = analysisModel();
+  if (reinforcementActive()) {
+    state.mech = null; ui.mechAmp.disabled = true;
+    ui.alphaFind.disabled = true; ui.alphaPick.disabled = true;
+    ui.mechVerdict.textContent = 'Reinforced mechanisms are outside this prototype. Open Mechanism to return to the unreinforced model.';
+    ui.mechCount.textContent = ''; ui.mechBand.textContent = ''; return;
+  }
   ui.alphaShow.disabled = ui.settlementOn.checked;
   ui.mechAmpLabel.textContent = ui.settlementOn.checked ? 'Settlement progress (0–100%)' : 'Displacement';
   if (ui.settlementOn.checked) { reportSettlement(); return; }
@@ -2474,6 +2644,12 @@ function sliderForThrust(f) {
 
 /** Rebuild the force polygon and the thrust line for the current pole. */
 function recompute() {
+  if (!ui.rfFind.disabled) ui.rfSearchStatus.textContent = '';
+  if (state.reinforcementEnabled && (ui.poleni.checked || angularMode()
+    || state.layers.selection === EQUIVALENT_LAYER || state.model?.frame?.coordinates !== 'physical')) {
+    reinforcementMode(false);
+    ui.rfStatus.textContent = 'Reinforcement was switched off: select calibrated Z-layer geometry to use the prototype.';
+  }
   prepareLayerAnalysis();
   const m = analysisModel();
   const referencePole = analysisBasePole();
@@ -2800,6 +2976,15 @@ function assessAdmissibility() {
 
   const cr = jointCrossings(state.lot.points, m.joints);
   state.crossings = cr;
+  if (reinforcementActive()) {
+    const result = currentReinforcedAssessment(m, state.fp, cr);
+    const failed = result.points.filter((p) => !p?.admissible);
+    ui.admissible.className = `verdict ${result.admissible ? 'ok' : 'bad'}`;
+    ui.admissible.textContent = result.admissible
+      ? `Admissible in the reinforced N–M domain at all ${cr.length} joints. Effective bond and anchorage assumed; no sliding check included.`
+      : `NOT admissible in the reinforced N–M domain at ${failed.length} joint(s). Check coverage, capacity and equilibrium.`;
+    return;
+  }
   const missing = cr.filter((c) => c === null).length;
   const out = cr.filter((c) => c && !c.inside);
   const inside = cr.filter((c) => c && c.inside);
@@ -3314,6 +3499,7 @@ function draw() {
   if (state.ends.A || state.ends.B) drawEnds(mainAx, state.ends.A, state.ends.B);
   drawSupports(mainAx, analysisModel().pointA, analysisModel().pointB);
   if (ui.showJoints.checked || state.selectedJoint !== null) drawJoints();
+  if (!ui.showMech.checked) reinforcementEditor.draw(mainAx);
   drawTrace();
   drawThreePointRingPicks();
   drawProfiles();
@@ -3422,7 +3608,8 @@ function selectedHeymanPoint() {
   if (i === null || !m?.joints || !state.crossings) return null;
   const crossing = state.crossings[i];
   if (!crossing) return null;
-  return heymanPoint(m.joints[i], crossing, segmentForceAt(crossing.segment ?? i));
+  return sectionPoint(m.joints[i], crossing, state.fp)
+    ?? heymanPoint(m.joints[i], crossing, segmentForceAt(crossing.segment ?? i));
 }
 
 function allHeymanPoints() {
@@ -3431,7 +3618,8 @@ function allHeymanPoints() {
   return state.crossings
     .map((c, i) => {
       if (!c) return null;
-      const p = heymanPoint(m.joints[i], c, segmentForceAt(c.segment ?? i));
+      const p = sectionPoint(m.joints[i], c, state.fp)
+        ?? heymanPoint(m.joints[i], c, segmentForceAt(c.segment ?? i));
       return p ? { ...p, joint: i } : null;
     })
     .filter(Boolean);
@@ -3595,6 +3783,10 @@ function plotContentBounds() {
   if (sideView() === 'heyman') {
     const { nMax, tMax } = heymanFrame();
     const domain = heymanDomain(tMax, nMax);
+    if (reinforcementActive()) {
+      const m = analysisModel(), fs = reinforcementCapacities(m);
+      (m.joints ?? []).forEach((j, i) => domain.push(...reinforcedDomain(Math.hypot(j.b[0] - j.a[0], j.b[1] - j.a[1]), nMax, fs[i])));
+    }
     const pts = allHeymanPoints();
     const xs = domain.map((q) => q.N).concat(pts.map((q) => q.N), 0);
     const ys = domain.map((q) => q.M).concat(pts.map((q) => q.M), 0);
@@ -4006,6 +4198,15 @@ function drawHeymanView() {
   const { nMax } = heymanFrame();
   const d = heymanDomain(nm.thickness, nMax);
   const third = thirdMiddleBand(nm.thickness, nMax);
+  const strengthened = reinforcementActive() ? currentReinforcedAssessment().points[state.selectedJoint] : null;
+  if (strengthened) {
+    const domain = reinforcedDomain(nm.thickness, nMax, strengthened.fibres);
+    plotAx.clipped((c) => {
+      c.beginPath(); domain.forEach((p, i) => { const xy = plotAx.toPx([p.N, p.M]); if (i) c.lineTo(...xy); else c.moveTo(...xy); });
+      c.closePath(); c.fillStyle = 'rgba(0,109,186,0.12)'; c.fill();
+      c.strokeStyle = '#006dba'; c.lineWidth = 2; c.stroke();
+    });
+  }
   plotAx.clipped((c) => {
     c.beginPath();
     d.forEach((q, i) => {
@@ -4047,10 +4248,10 @@ function drawHeymanView() {
     c.textAlign = 'left';
     let [lx, ly] = plotAx.toPx([d[1].N, d[1].M]);
     c.textBaseline = 'bottom';
-    c.fillText('extrados', lx + 5, ly - 2);
+    c.fillText('intrados limit', lx + 5, ly - 2);
     [lx, ly] = plotAx.toPx([d[2].N, d[2].M]);
     c.textBaseline = 'top';
-    c.fillText('intrados', lx + 5, ly + 2);
+    c.fillText('extrados limit', lx + 5, ly + 2);
     [lx, ly] = plotAx.toPx([third[1].N, third[1].M]);
     c.textBaseline = 'bottom';
     c.fillText('middle third', lx + 5, ly - 2);
@@ -4063,13 +4264,15 @@ function drawHeymanView() {
     drawMarker(plotAx, [safety.point.N, safety.point.M], '#fff', 6.2,
       safety.factor >= 1 ? '#2e7d32' : '#A2142F');
   }
-  drawMarker(plotAx, [nm.N, nm.M], nm.inside ? '#2e7d32' : '#A2142F');
+  const pointAdmissible = strengthened ? strengthened.admissible : nm.inside;
+  drawMarker(plotAx, [nm.N, nm.M], pointAdmissible ? '#2e7d32' : '#A2142F');
   // The same verdict as the point, said in masonry rather than in coordinates.
-  drawJointCell(plotAx, nm);
+  if (strengthened) drawReinforcedSection(plotAx, strengthened, SYSTEMS[state.system].force.label);
+  else drawJointCell(plotAx, nm);
   plotAx.clipped((c) => {
     const [X, Y] = plotAx.toPx([nm.N, nm.M]);
     c.font = figureFont('bold 13px Helvetica, Arial, sans-serif');
-    c.fillStyle = nm.inside ? '#2e7d32' : '#A2142F';
+    c.fillStyle = pointAdmissible ? '#2e7d32' : '#A2142F';
     c.textAlign = 'left';
     c.textBaseline = 'bottom';
     c.fillText('current', X + 6, Y - 5);
@@ -4078,7 +4281,7 @@ function drawHeymanView() {
     c.fillStyle = safety?.factor >= 1 ? '#2e7d32' : '#A2142F';
     c.textAlign = 'left';
     c.textBaseline = 'top';
-    c.fillText(heymanSafetyLabel(safety), plotAx.box.x + 10, plotAx.box.y + 10);
+    c.fillText(heymanSafetyLabel(safety) + (strengthened ? ' (unreinforced)' : ''), plotAx.box.x + 10, plotAx.box.y + 10);
     if (safety?.point?.joint !== undefined) {
       c.font = figureFont('13px Helvetica, Arial, sans-serif');
       c.fillText(`critical joint ${safety.point.joint}`,
@@ -4090,6 +4293,9 @@ function drawHeymanView() {
     + (scaled ? format(nm.N, 'force', state.system) : nm.N.toPrecision(4))
     + `, M = ${nm.M.toPrecision(4)}, ecc = ${nm.ecc.toPrecision(4)}, `
     + `${heymanSafetyLabel(safety)}`;
+  if (strengthened) ui.plotStatus.textContent += ` (unreinforced GSF) · reinforced: ${strengthened.admissible ? 'admissible' : 'NOT admissible'} · ${strengthened.fibres.length} fibre crossing(s)`
+    + (strengthened.tensionFace ? ` · tensile contribution required at ${strengthened.tensionFace}; flexural utilisation ${(100 * strengthened.utilisation).toFixed(1)}%` : ' · no tensile contribution required')
+    + ' · blue: reinforced domain; black: original. Ideal bond.';
   plotAx.decorate();
 }
 
@@ -6601,6 +6807,9 @@ function attachNavigation(ax) {
     // Bring the transform up to date before reading a pointer position: the
     // layout may have moved since the last frame.
     ax.syncSize();
+    if (ax === mainAx && reinforcementEditor.picking) {
+      reinforcementEditor.pick(mainAx.toData([e.offsetX, e.offsetY]), mainAx); return;
+    }
     // While a curve is armed, a click on the main axes adds a point instead
     // of starting a pan.
     if (ax === mainAx && state.forces.placing) {
@@ -6793,8 +7002,12 @@ attachNavigation(forceAx);
 attachNavigation(solidAx);
 attachNavigation(plotAx);
 
-el('main').addEventListener('dblclick', (e) => { e.preventDefault(); finishTrace(); });
+el('main').addEventListener('dblclick', (e) => { e.preventDefault(); if (reinforcementEditor.picking) reinforcementEditor.finish(); else finishTrace(); });
 window.addEventListener('keydown', (e) => {
+  if (reinforcementEditor.picking && ['Enter', 'Escape'].includes(e.key)) {
+    if (e.key === 'Enter') reinforcementEditor.finish(); else { reinforcementEditor.cancel(); draw(); }
+    return;
+  }
   if (e.key === 'Enter') finishTrace();
   if (e.key === 'Escape' && state.measurements?.picking) {
     stopMeasuring();
@@ -7314,10 +7527,13 @@ function updateSolidAlignButtons() {
 // -------------------------------------------------- the panel's three tabs --
 
 function showPanel(which) {
+  if (which !== 'reinforcement') reinforcementEditor.cancel();
+  if (which === 'mech' && state.reinforcementEnabled) { reinforcementMode(false); recompute(); }
   for (const [name, tab, pane] of [
     ['geom', ui.tabGeom, ui.paneGeom],
     ['lot', ui.tabLot, ui.paneLot],
     ['mech', ui.tabMech, ui.paneMech],
+    ['reinforcement', ui.tabReinforcement, ui.paneReinforcement],
   ]) {
     const on = name === which;
     tab.classList.toggle('active', on);
@@ -7335,12 +7551,15 @@ function showPanel(which) {
     if (sideView() === 'notes' || sideView() === 'log') showSide('force');
   } else if (which === 'mech') {
     reportMechanism();
+  } else if (which === 'reinforcement') {
+    reinforcementEditor.report(); showSide('heyman');
   }
   draw();
 }
 ui.tabGeom.addEventListener('click', () => showPanel('geom'));
 ui.tabLot.addEventListener('click', () => showPanel('lot'));
 ui.tabMech.addEventListener('click', () => showPanel('mech'));
+ui.tabReinforcement.addEventListener('click', () => showPanel('reinforcement'));
 
 /**
  * Keep a duplicated control in step with the one the application listens to.
@@ -7434,6 +7653,7 @@ function showSide(which) {
   el('solidTools').hidden = !solid;
   ui.radiusMetric.hidden = !radius;
   ui.plotStatus.hidden = !heyman && !radius;
+  ui.heymanControls.hidden = !heyman;
   if (table) renderBlockTable();
   // Coming to the notes shows them as they read, unless they were left open
   // for writing.
@@ -7621,6 +7841,7 @@ ui.pickAxis.addEventListener('click', () => {
 });
 
 ui.mechOn.addEventListener('change', () => {
+  if (ui.mechOn.checked && state.reinforcementEnabled) reinforcementMode(false);
   if (!ui.mechOn.checked) {
     state.mech = null;
     ui.mechVerdict.className = 'verdict';
@@ -7865,6 +8086,7 @@ function openWork(text, { source = null } = {}) {
 
   resetLayers(data.layers);
   state.model = data.model;
+  reinforcementMode(!!data.reinforcementEnabled); reinforcementEditor.reset();
   clearPlotState();
   state.trace = data.trace
     ? { inner: data.trace.inner, outer: data.trace.outer,
@@ -7917,7 +8139,8 @@ function openWork(text, { source = null } = {}) {
   ui.doubleThrustRange.textContent = `max ${state.thrustRangeMax}×`;
   ui.doubleThrustRange.classList.toggle('active', state.thrustRangeMax === 10);
   ui.doubleThrustRange.setAttribute('aria-pressed', String(state.thrustRangeMax === 10));
-  ui.startPos.value = data.controls.startPos;
+  if (state.reinforcementEnabled) reinforcedStart(data.controls.startPos / 100);
+  else ui.startPos.value = data.controls.startPos;
   ui.split.value = data.controls.split;
   // The ends the student imposed, and whether they were imposed at all. A file
   // saved with A and B set used to reopen holding at nothing.
@@ -7998,6 +8221,7 @@ for (const k of ['showImage', 'showBlocks', 'showWeights', 'showThrust',
 // leave the masonry. Bound to `draw` alone, switching it on left the previous,
 // escaping line on screen until something else happened to recompute.
 ui.showMech.addEventListener('change', () => {
+  if (ui.showMech.checked && state.reinforcementEnabled) reinforcementMode(false);
   recompute();
   draw();
 });
@@ -8155,3 +8379,4 @@ el('fontDialog').addEventListener('close', () => {
 
 // Install after the controls are wired; copied help reads live descriptions.
 installContextHelp(document);
+reinforcementEditor.init();

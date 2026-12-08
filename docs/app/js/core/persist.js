@@ -1,4 +1,5 @@
 import { validateAngularLayer } from './poleni-layers.js';
+import { validateReinforcement } from './reinforcement.js?v=20261208-frcm';
 /**
  * Saving and reopening a piece of work.
  *
@@ -88,6 +89,7 @@ export function serialise(state, controls = {}, imageName = null) {
       horizontal: Number(state.imagePerspective?.horizontal ?? 0),
     },
     system: state.system ?? 'SI',
+    reinforcementEnabled: !!state.reinforcementEnabled,
     trace: state.trace
       ? { inner: points(state.trace.inner), outer: points(state.trace.outer) }
       : null,
@@ -101,6 +103,7 @@ export function serialise(state, controls = {}, imageName = null) {
         imageSize: m.imageSize ? [...m.imageSize] : null,
         imageDrawSize: m.imageDrawSize ? [...m.imageDrawSize] : null,
         layerMode: m.layerMode ?? 'z',
+        reinforcements: JSON.parse(JSON.stringify(m.reinforcements ?? [])),
         poleniRadius: m.poleniRadius,
         poleniAutoRadius: m.poleniAutoRadius || undefined,
         poleniLayers: m.poleniLayers?.map((l) => ({ ...l })),
@@ -201,6 +204,11 @@ export function deserialise(text) {
   }
 
   const m = data.model;
+  if (m?.reinforcements != null && (!Array.isArray(m.reinforcements)
+    || !m.reinforcements.every(validateReinforcement)
+    || new Set(m.reinforcements.map((r) => r.id)).size !== m.reinforcements.length)) {
+    throw new Error('the file has invalid reinforcement properties or polylines');
+  }
   if (m) {
     const n = (m.centroids ?? []).length;
     if (n) {

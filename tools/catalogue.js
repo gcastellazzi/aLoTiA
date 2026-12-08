@@ -42,6 +42,10 @@ const ABOUT = [
   ['Example_2_Heyman_arch.json',
     'Seven voussoirs drawn corner by corner over a figure, with both ends of '
     + 'the line imposed at the springings.'],
+  ['FRCM_reinforced_circular_arch.json',
+    'An ideal-bond comparison: a thin 16-block circular arch with Kimia FRCM '
+    + 'strips on intrados and extrados. Toggle reinforcement in Heyman and '
+    + 'compare the original and extended static admissibility domains.'],
   ['Example_3_Delicate_arch_sunset.json',
     'Delicate Arch, Utah: eight blocks drawn over a photograph. A natural arch '
     + 'stands by the same theorem a built one does.'],

@@ -794,3 +794,13 @@ main { grid-template-columns: 300px minmax(0, 1fr); }
   main { display: block; }
 }
 #panel section[data-area] .row button { font-size: 12px; padding: 4px 6px; }
+#panel > .tabs { display: grid; grid-template-columns: 1fr 1fr; }
+#panel section[data-area^="reinforcement"] { --area-bg: #eff5fb; --area-edge: #9ab9d6; }
+#panel section[data-area="reinforcement-size"] { --area-bg: #eff7f2; --area-edge: #a4cbb6; }
+#panel section[data-area="reinforcement-analysis"] { --area-bg: #f5f1f9; --area-edge: #c5b2da; }
+.reinforcement-list { list-style: none; padding: 0; }
+.reinforcement-list li { padding: 6px 0; border-top: 1px solid #cbd9df; }
+.reinforcement-list li.selected { background: #e1edf6; }
+.reinforcement-list button { width: auto !important; margin: 3px; }
+#heymanControls { flex-wrap: wrap; }
+@media (max-width: 620px) { #heymanControls label { display: inline-flex; } }

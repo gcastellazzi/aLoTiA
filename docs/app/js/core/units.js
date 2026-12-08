@@ -95,6 +95,10 @@ export function scaleModel(model, k, { thicknessInPixels = true } = {}) {
   const wPower = thicknessInPixels ? 3 : 2;
   return {
     ...model,
+    reinforcements: model.reinforcements?.map((r) => ({ ...r,
+      points: scalePolyline(r.points, k),
+      layerKey: model.layerMode === 'poleni' ? r.layerKey : String(Number(r.layerKey) * k),
+    })),
     blocks: (model.blocks ?? []).map((p) => scalePolygon(p, k)),
     centroids: (model.centroids ?? []).map(([x, y]) => [x * k, y * k]),
     areas: (model.areas ?? []).map((a) => a * k * k),
@@ -216,6 +220,10 @@ export function convertModel(model, from, to) {
   const pt = (p) => (p ? [p[0] * kL, p[1] * kL] : p);
   return {
     ...model,
+    reinforcements: model.reinforcements?.map((r) => ({ ...r,
+      points: r.points.map(pt),
+      layerKey: model.layerMode === 'poleni' ? r.layerKey : String(Number(r.layerKey) * kL),
+    })),
     blocks: (model.blocks ?? []).map((p) => scalePolygon(p, kL)),
     centroids: (model.centroids ?? []).map(pt),
     areas: (model.areas ?? []).map((a) => a * area),

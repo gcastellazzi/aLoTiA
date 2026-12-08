@@ -52,7 +52,7 @@ test('the catalogue counts the blocks the files actually carry', () => {
   }
 });
 
-test('every shipped example opens, and carries its own image', () => {
+test('every shipped example opens and is self-contained, including any background it uses', () => {
   const got = files();
   assert.ok(got.length >= 5, 'the shipped set has been emptied');
   for (const f of got) {
@@ -64,8 +64,13 @@ test('every shipped example opens, and carries its own image', () => {
     // SELF-CONTAINED, OR IT IS NOT AN EXAMPLE. A file that names an image it
     // does not carry opens onto a blank background and asks the student for a
     // file they do not have.
-    assert.ok(back.imageData?.dataUrl?.startsWith('data:image/'),
-      `${f} does not carry its background image`);
+    if (back.imageName || back.model.image || back.imageData) {
+      assert.ok(back.imageData?.dataUrl?.startsWith('data:image/'),
+        `${f} does not carry its background image`);
+    } else {
+      assert.ok(back.model.groups?.length && back.model.groups.every((g) => g.method === 'ring'),
+        `${f} has neither an embedded image nor entirely generated ring geometry`);
+    }
   }
 });
 
