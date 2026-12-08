@@ -805,3 +805,44 @@ moving supports translate. The rigid transforms visualize the first-order
 field: finite hinge closure and contacts are not re-solved or certified at the
 full displayed displacement. This study computes no reactions or activation
 multiplier; switching it off restores the original fixed-support analysis.
+
+### Abaqus export for transverse Z layers
+
+Each original structural block becomes an independent solid part. A block with
+app Z start `z` and transverse thickness `t` occupies Abaqus Y = [z, z + t].
+The drawing plane is Abaqus X–Z. The export uses source blocks, including when
+the plotted line is a combined or equivalent one. The browser rejects
+overlapping block volumes and point forces without a recipient in their layer.
+
+With **Exterior contact**, Abaqus discovers interactions on stone surfaces and
+uses hard contact with friction. **Independent layers** makes a separate
+contact domain for each initial Z start. Neither setting adds ties or hidden
+connectors to encode masonry bond. Mechanical interlock must come from the
+geometry of the discretized blocks and their actual contacts. A calibrated
+connection law or an ideal tied control can also be specified in a research
+model assembled in Abaqus.
+
+Planar multilayer arches use fixed rigid plates on the terminal joint faces of
+each layer. The contact pairs permit separation and frictional sliding.
+Only the abutment reference nodes are fixed. The plate geometry comes from
+the arch joints and requires recognizable terminal faces. For a single layer
+this option is selectable. The legacy hinge and roller options impose
+restraints and are suitable for reproducing those designated boundary
+conditions. Comparisons against observed hinge locations should prescribe
+supports independently of the hinges to be compared.
+
+The load layer selects the receiving block. Within it, point loads are placed
+at the receiving block's transverse midpoint by default. The core export can
+also take a physical widthwise coordinate in `forces.depth`, and, when it is
+known, an original block index in `forces.ownerSources`. Loads are statically
+distributed to nodes so their resultant and first moments match the specified
+point. This represents an applied resultant, rather than contact with a patch
+of specified footprint. The lateral ramp has its own amplitude and sign. Its
+range is independent of the planar activation result.
+
+The current positioned export applies to Z layers of structural blocks.
+Explicit angular Poleni layers and Load only/Fixed boundary regions remain
+in the JSON project format for separate FE assembly. The legacy lune option
+retains its earlier prismatic representation. The tests verify the generated
+deck's geometry, load wrenches and contact definitions. An Abaqus data check,
+convergence study and comparison against measurements are separate steps.

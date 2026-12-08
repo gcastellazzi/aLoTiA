@@ -50,7 +50,7 @@ import {
 import {
   serialise, deserialise, suggestedName, FORMAT,
 } from './core/persist.js?v=20261112-settlement';
-import { abaqusInput } from './core/abaqus.js';
+import { abaqusInput, layerAbutments } from './core/abaqus.js?v=20261126-z-export';
 import {
   multiplierInput, mechanismMultiplier, minimumMultiplier, rotationCentres,
 } from './core/multiplier.js?v=20261111-regions';
@@ -209,6 +209,9 @@ const ui = {
   forceList: el('forceList'),
   exportAbaqus: el('exportAbaqus'),
   abaqusRefine: el('abaqusRefine'), abaqusSupports: el('abaqusSupports'),
+  abaqusLayerContact: el('abaqusLayerContact'), abaqusDepthMesh: el('abaqusDepthMesh'),
+  abaqusAlphaMax: el('abaqusAlphaMax'), abaqusAlphaDirection: el('abaqusAlphaDirection'),
+  abaqusStatus: el('abaqusStatus'),
   system: el('system'), pickRef: el('pickRef'), refLength: el('refLength'),
   applyScale: el('applyScale'), scaleStatus: el('scaleStatus'),
   measureDistance: el('measureDistance'),
@@ -586,6 +589,13 @@ function reportAngularControls() {
   ui.activatePoleniLayers.hidden = !on || angularMode();
   ui.repeatAngularLayer.disabled = !angularMode() || !layersOf(state.model).length;
   ui.full3D.disabled = angularMode();
+  const multipleZ = !on && layersOf(state.model).length > 1;
+  ui.abaqusLayerContact.closest('label').hidden = !multipleZ;
+  const unilateral = ui.abaqusSupports.querySelector('option[value="unilateral-abutments"]');
+  unilateral.disabled = on;
+  if (on && ui.abaqusSupports.value === unilateral.value) ui.abaqusSupports.value = 'hinges';
+  if (multipleZ) ui.abaqusSupports.value = unilateral.value;
+  ui.abaqusSupports.disabled = multipleZ;
   const specialRegions = state.model?.blocks.some((_, i) => blockRole(state.model, i) !== 'structure');
   ui.exportAbaqus.disabled = angularMode() || !!specialRegions;
   ui.exportAbaqus.title = angularMode() ? 'Abaqus export does not yet support explicit angular layers. Save work preserves their geometry.'
@@ -5988,24 +5998,17 @@ function splitBlockAtSupportPoints(block, points) {
   return splitPolygonAtPoints(block, points);
 }
 
-function blocksForAbaqusExport() {
-  const m = state.model;
-  if (!m?.blocks?.length) return [];
-  const supports = supportPointsForExport();
-  return m.blocks.map((block) => splitBlockAtSupportPoints(block, supports));
-}
-
-function currentSolidsForExport() {
+function currentSolidsForExport(blocks, thickness) {
   const m = state.model;
   const dome = domeOptions();
   // The exported mesh is built from the section, one part per block; the whole
   // dome is those parts instanced once per lune (see abaqusInput), so the
   // solids handed over here stay the single lune whatever the flag says.
-  return solids(blocksForAbaqusExport(), {
+  return solids(blocks, {
     poleni: dome.poleni,
     axisX: dome.axisX,
     angleDeg: dome.angleDeg,
-    thickness: assignedThicknesses(),
+    thickness,
     z: m.blocks.map((_, i) => blockZ(m, i)),
     layerDefinitions: angularMode() ? m.blocks.map((_, i) => angularLayerForBlock(m, i)) : null,
     referenceRadius: m.poleniRadius,
@@ -6070,44 +6073,18 @@ function mechanismForExport() {
   };
 }
 
-/**
- * What the two mechanism options put into the exported deck.
- *
- * The supports selector asks for the centres of rotation, the checkbox beside
- * the export button asks for the second step that ramps the lateral action,
- * and both need a mechanism to have been found in the Mechanism tab. Asked for
- * without one, the deck is written without them and the log says why rather
- * than the file quietly coming out as any other.
- *
- * THE CEILING OF THE RAMP is half again the computed multiplier. The step time
- * is the multiplier divided by that ceiling, so collapse falls at two thirds of
- * the step: far enough in for the increment size to have settled, far enough
- * from the end that a model standing above the kinematic value still shows
- * where it fails.
- */
+/** A lateral ramp is specified independently of the graphical prediction. */
 function abaqusMechanism() {
-  const wantCentres = ui.abaqusSupports?.value === 'mechanism-rollers';
-  const wantLateral = !!ui.abaqusLateral?.checked;
-  if (!wantCentres && !wantLateral) return {};
-  const mech = mechanismForExport();
-  if (!mech) {
-    appendLog('Abaqus export: no mechanism is shown, so neither the centres of '
-      + 'rotation nor the lateral step could be written. Find α0 first.');
-    return {};
-  }
   const out = {};
-  if (wantCentres) {
+  if (ui.abaqusSupports.value === 'mechanism-rollers') {
+    const mech = mechanismForExport();
+    if (!mech?.centres.length) throw new Error('Show a mechanism before selecting its fixed rotation centres as supports.');
     out.centres = mech.centres;
-    appendLog(`Abaqus export: held at ${mech.centres.length} centre(s) of rotation — `
-      + `${mech.centres.map((c) => `joint ${c.joint} ${c.face}`).join(', ')}`);
   }
-  if (wantLateral) {
-    const alphaMax = mech.alpha > 0 ? mech.alpha * 1.5 : 1;
-    out.lateral = { alphaMax, direction: mech.direction, alpha0: mech.alpha };
-    appendLog(`Abaqus export: second step ramps a horizontal body force to `
-      + `${alphaMax.toFixed(4)} g in ${mech.direction > 0 ? '+x' : '−x'}; `
-      + `α0 = ${(mech.alpha ?? 0).toFixed(4)} falls at step time `
-      + `${(((mech.alpha ?? 0) / alphaMax) || 0).toFixed(3)}.`);
+  if (ui.abaqusLateral.checked) {
+    const alphaMax = Number(ui.abaqusAlphaMax.value);
+    if (!(alphaMax > 0) || !Number.isFinite(alphaMax)) throw new Error('Enter a positive lateral ramp limit.');
+    out.lateral = { alphaMax, direction: Number(ui.abaqusAlphaDirection.value) };
   }
   return out;
 }
@@ -6115,26 +6092,39 @@ function abaqusMechanism() {
 /** The mesh density asked for in the panel, as the exporter wants it. */
 function abaqusRefinement() {
   const across = Math.min(12, Math.max(2, Math.round(Number(ui.abaqusRefine?.value) || 3)));
-  return { across, along: Math.max(2, Math.round(across * 0.7)) };
+  const through = Math.min(12, Math.max(1, Math.round(Number(ui.abaqusDepthMesh.value) || 1)));
+  return { across, along: Math.max(2, Math.round(across * 0.7)), through };
+}
+
+function reportAbaqusExport(text) {
+  ui.abaqusStatus.hidden = false;
+  ui.abaqusStatus.textContent = text;
+  ui.saveStatus.textContent = text;
 }
 
 async function exportAbaqus() {
   if (state.model?.blocks.some((_, i) => blockRole(state.model, i) !== 'structure')) {
-    ui.saveStatus.textContent = 'Load/fixed region roles are preserved in JSON; their Abaqus export is not implemented.'; return;
+    reportAbaqusExport('Load/fixed region roles can be saved in JSON. The Abaqus exporter accepts structural blocks.'); return;
   }
-  if (angularMode()) { ui.saveStatus.textContent = 'Save work preserves angular geometry; Abaqus export is available for Z layers and legacy lunes.'; return; }
+  if (angularMode()) { reportAbaqusExport('Save work preserves explicit angular geometry. Abaqus export is available for Z layers and legacy lunes.'); return; }
   try {
     const m = state.model;
     if (!m?.blocks?.length) throw new Error('no blocks to export');
-    if (!state.lot) recompute();
-    const exportBlocks = blocksForAbaqusExport();
+    const supportMode = ui.abaqusSupports.value;
+    const useAbutments = supportMode === 'unilateral-abutments';
+    const supports = useAbutments ? [] : supportPointsForExport();
+    const exportBlocks = supports.length
+      ? m.blocks.map((block) => splitBlockAtSupportPoints(block, supports)) : m.blocks;
     const exportThickness = assignedThicknesses();
     const text = abaqusInput(m, {
-      solids: currentSolidsForExport(),
+      solids: currentSolidsForExport(exportBlocks, exportThickness),
       sections: exportBlocks,
       thickness: exportThickness,
-      supports: supportPointsForExport(),
-      supportMode: ui.abaqusSupports?.value ?? 'hinges',
+      supports,
+      supportMode,
+      depthStarts: domeOptions().poleni ? null : m.blocks.map((_, i) => blockZ(m, i)),
+      interlayerContact: ui.abaqusLayerContact.value,
+      abutments: useAbutments ? layerAbutments(m) : [],
       generalContact: m.stereotomy?.mode === 'subnormal' || m.stereotomy?.thicknessBlocks > 1,
       // The joints, so that each contact pair is the two faces that actually
       // abut rather than two whole outlines.
@@ -6176,9 +6166,9 @@ async function exportAbaqus() {
       URL.revokeObjectURL(url);
     }
     appendLog(`Exported Abaqus model ${suggested}`);
-    ui.saveStatus.textContent = `exported ${suggested} (${(text.length / 1024).toFixed(0)} kB)`;
+    reportAbaqusExport(`Exported ${suggested} (${(text.length / 1024).toFixed(0)} kB)`);
   } catch (e) {
-    ui.saveStatus.textContent = `could not export Abaqus model: ${e.message}`;
+    reportAbaqusExport(e.name === 'AbortError' ? 'Abaqus export cancelled.' : `Could not export Abaqus model. ${e.message}`);
   }
 }
 
@@ -7297,6 +7287,10 @@ el('solidTools').addEventListener('click', (e) => {
   draw();
 });
 ui.exportAbaqus.addEventListener('click', exportAbaqus);
+ui.abaqusLateral.addEventListener('change', () => {
+  ui.abaqusAlphaMax.closest('label').hidden = !ui.abaqusLateral.checked;
+  ui.abaqusAlphaDirection.closest('label').hidden = !ui.abaqusLateral.checked;
+});
 ui.full3D?.addEventListener('change', () => {
   drawSolidView();
   reportDome();

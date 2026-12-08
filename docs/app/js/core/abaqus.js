@@ -1,4 +1,6 @@
 import { area, piecesOf, signedArea } from './geometry.js';
+import { positionedForceTargets, positionedLayout } from './abaqus-layout.js';
+export { layerAbutments } from './abaqus-layout.js';
 
 function key3(p) {
   return p.map((v) => Number(v).toPrecision(12)).join(',');
@@ -552,8 +554,8 @@ function addQuadCell(mesh, corners, mark, floor) {
   if (vol > floor && hexCornerJacobian(ids.map(pt)) > floor) {
     const exterior = [];
     const contact = [];
-    if (mark.bottom) exterior.push('S1');
-    if (mark.top) exterior.push('S2');
+    if (mark.bottom) exterior.push(ids[0] === La ? 'S1' : 'S2');
+    if (mark.top) exterior.push(ids[0] === La ? 'S2' : 'S1');
     if (mark.lo) contact.push(['S3', 'lo']);
     if (mark.hi) contact.push(['S5', 'hi']);
     if (mark.s0) exterior.push('S6');
@@ -600,8 +602,9 @@ function addQuadCell(mesh, corners, mark, floor) {
     }
     mesh.elements.push({ type: 'C3D6', ids: w });
     const e = mesh.elements.length;
-    if (mark.bottom) mesh.exterior.push({ element: e, side: 'S1' });
-    if (mark.top) mesh.exterior.push({ element: e, side: 'S2' });
+    const lowFirst = pt(w[0])[1] < pt(w[3])[1];
+    if (mark.bottom) mesh.exterior.push({ element: e, side: lowFirst ? 'S1' : 'S2' });
+    if (mark.top) mesh.exterior.push({ element: e, side: lowFirst ? 'S2' : 'S1' });
     for (const side of ['S3', 'S4', 'S5']) {
       const role = half[side];
       if (!role) continue;
@@ -859,7 +862,7 @@ export function sectionBlockMesh(block, thickness = 1, opt = {}) {
   const along = Math.max(2, Math.round(refine.along ?? 2));
   const through = Math.max(1, Math.round(refine.through ?? 1));
   const width = Math.max(Math.abs(Number(thickness) || 0), 1e-9);
-  const y0 = -width / 2;
+  const y0 = opt.depthStart ?? -width / 2;
   // The scale of the block, used to size every tolerance below relative to it
   // rather than absolutely: a model in metres and the same model in
   // millimetres must reject the same elements.
@@ -1011,8 +1014,6 @@ export function sectionBlockMesh(block, thickness = 1, opt = {}) {
         const hi = layers[iy + 1];
         const contact = [];
         const exterior = [];
-        if (iy === 0) exterior.push('S1');
-        if (iy === through - 1) exterior.push('S2');
         const edge = (a, b, side) => {
           const w = marks.get(`${a},${b}`);
           if (w) contact.push([side, w]);
@@ -1036,6 +1037,9 @@ export function sectionBlockMesh(block, thickness = 1, opt = {}) {
           mesh.rejected.push({ ids: ids.slice(), volume: vol });
           continue;
         }
+        const lowFirst = mesh.nodes[ids[0] - 1][1] < mesh.nodes[ids[3] - 1][1];
+        if (iy === 0) exterior.push(lowFirst ? 'S1' : 'S2');
+        if (iy === through - 1) exterior.push(lowFirst ? 'S2' : 'S1');
         mesh.elements.push({ type: 'C3D6', ids });
         const e = mesh.elements.length;
         for (const side of exterior) mesh.exterior.push({ element: e, side });
@@ -1056,7 +1060,7 @@ export function sectionBlockMesh(block, thickness = 1, opt = {}) {
 function blockMesh(faces, opt = {}) {
   if (opt.section) {
     return sectionBlockMesh(opt.section, opt.thickness, {
-      anchors: opt.anchors, joints: opt.joints, refine: opt.refine,
+      anchors: opt.anchors, joints: opt.joints, refine: opt.refine, depthStart: opt.depthStart,
     });
   }
   return tetBlockMesh(faces);
@@ -1262,6 +1266,85 @@ function rollerFaces(meshes, supports, joints) {
   });
 }
 
+function facetNodes(mesh, { element, side }) {
+  const e = mesh.elements[element - 1];
+  return FACE_NODE_INDEX[e.type][side].map((k) => e.ids[k]);
+}
+
+function triangleWeights(point, [a, b, c], tol) {
+  const x = b[0] - a[0], y = b[2] - a[2];
+  const u = c[0] - a[0], v = c[2] - a[2];
+  const dx = point[0] - a[0], dy = point[1] - a[2];
+  const det = x * v - y * u;
+  const size = Math.max(Math.hypot(x, y), Math.hypot(u, v));
+  if (Math.abs(det) <= size * tol) return null;
+  const w1 = (dx * v - dy * u) / det;
+  const w2 = (x * dy - y * dx) / det;
+  const weights = [1 - w1 - w2, w1, w2];
+  const eps = size * tol / Math.abs(det);
+  return weights.every((w) => w >= -eps) ? weights : null;
+}
+
+/** Distribute the force over faces at both sides of the recipient, preserving
+ * its resultant and first moments. This is a point-resultant representation,
+ * not a model of local bearing or the pressure under a physical footprint. */
+function pointLoadWeights(mesh, point, [lo, hi], depth, tol) {
+  const weights = new Map();
+  const f = (depth - lo) / (hi - lo);
+  for (const [faceDepth, factor] of [[lo, 1 - f], [hi, f]]) {
+    if (factor === 0) continue;
+    let found = false;
+    for (const facet of mesh.exterior) {
+      const ids = facetNodes(mesh, facet);
+      if (ids.some((id) => Math.abs(mesh.nodes[id - 1][1] - faceDepth) > tol)) continue;
+      for (let i = 1; i + 1 < ids.length; i++) {
+        const tri = [ids[0], ids[i], ids[i + 1]];
+        const w = triangleWeights(point, tri.map((id) => mesh.nodes[id - 1]), tol);
+        if (!w) continue;
+        tri.forEach((id, k) => { if (w[k]) weights.set(id, w[k] * factor); });
+        found = true;
+        break;
+      }
+      if (found) break;
+    }
+    if (!found) return null;
+  }
+  return weights;
+}
+
+function rigidAbutments(meshes, layout, abutments) {
+  const { ranges, groups, tol } = layout;
+  const count = new Map();
+  const beds = abutments.map(({ block, joint }, i) => {
+    const mesh = meshes[block];
+    if (!mesh || !joint) throw new Error(`Invalid terminal joint for abutment ${i + 1}.`);
+    const { a, b } = joint;
+    const [lo, hi] = ranges[block];
+    count.set(lo, (count.get(lo) ?? 0) + 1);
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+    if (!(len > tol)) throw new Error(`Abutment ${i + 1} has a degenerate joint.`);
+    const signedDistance = (p) => (dx * (p[2] - a[1]) - dz * (p[0] - a[0])) / len;
+    const offsets = mesh.nodes.map(signedDistance);
+    const min = Math.min(...offsets), max = Math.max(...offsets);
+    if ((min < -tol && max > tol) || !(max - min > tol)) {
+      throw new Error(`Abutment ${i + 1}: the terminal joint plane cuts through block ${block + 1}.`);
+    }
+    const facets = mesh.exterior.filter((face) => facetNodes(mesh, face).every((id) => {
+      const p = mesh.nodes[id - 1];
+      return pointSegmentDistance([p[0], p[2]], a, b) <= tol;
+    }));
+    if (!facets.length) throw new Error(`Abutment ${i + 1}: block ${block + 1} has no face on the terminal joint.`);
+    const nodes = [[a[0], lo, a[1]], [b[0], lo, b[1]], [b[0], hi, b[1]], [a[0], hi, a[1]]];
+    if (max <= tol) nodes.reverse();
+    nodes.push([(a[0] + b[0]) / 2, (lo + hi) / 2, (a[1] + b[1]) / 2]);
+    return { name: `ABUTMENT_${i + 1}`, nodes, block, facets };
+  });
+  if ([...groups.keys()].some((lo) => count.get(lo) !== 2)) {
+    throw new Error('Unilateral support mode requires exactly two terminal faces per Z layer.');
+  }
+  return beds;
+}
+
 function forceName(i) {
   return `LOAD_F${i + 1}`;
 }
@@ -1284,6 +1367,7 @@ export function abaqusInput(model, opt = {}) {
     forces = { points: [], magnitudes: [] },
     friction = 0.6, system = 'SI', title = 'aLoTiA export',
     joints = null, refine = {}, supportMode = 'hinges', generalContact = false,
+    depthStarts = null, interlayerContact = 'contact', abutments = [],
     domeSectors = 1, domeAxisX = 0, lateral = null, centres = [],
   } = opt;
 
@@ -1302,6 +1386,7 @@ export function abaqusInput(model, opt = {}) {
   // together free to drop, and the model would have a rigid-body motion under
   // gravity before any lateral action was applied. The point at rest carries
   // the pin; the rollers are what stands beside it.
+  const unilateral = supportMode === 'unilateral-abutments';
   const mechanismSupports = supportMode === 'mechanism-rollers';
   // A centre is given either as a bare point or as rotationCentres returns it;
   // the joint it belongs to is written into the deck as a comment, so a reader
@@ -1312,9 +1397,7 @@ export function abaqusInput(model, opt = {}) {
       : { point: [Number(c.point?.[0]), Number(c.point?.[1])], joint: c.joint, face: c.face }))
     .filter((c) => Number.isFinite(c.point[0]) && Number.isFinite(c.point[1]));
   const onCentres = mechanismSupports && centreList.length > 0;
-  const pinPoints = onCentres
-    ? centreList.map((c) => c.point)
-    : supports.filter(Boolean);
+  const pinPoints = unilateral ? [] : (onCentres ? centreList.map((c) => c.point) : supports.filter(Boolean));
   const faceMode = supportMode === 'face-rollers' || supportMode === 'face-hinges'
     || mechanismSupports;
   const pinTag = (i) => (onCentres ? `C${i + 1}` : (i === 0 ? 'A' : 'B'));
@@ -1338,19 +1421,32 @@ export function abaqusInput(model, opt = {}) {
   const instanceNames = (i) => (sectors === 1
     ? [`BLOCK_${i + 1}_I`]
     : Array.from({ length: sectors }, (_, s) => `BLOCK_${i + 1}_S${s + 1}`));
-  if (!model?.blocks?.length || !solids.length) {
-    throw new Error('no 3D blocks available to export');
+  if (!model?.blocks?.length || !solids.length || solids.length !== model.blocks.length) {
+    throw new Error('One 3D solid per original block is required.');
+  }
+  if (depthStarts && (sectors > 1 || sections?.length !== solids.length)) {
+    throw new Error('Positioned Z layers require one planar section per solid, without angular repetition.');
+  }
+  const layout = depthStarts ? positionedLayout(sections, thickness, depthStarts) : null;
+  const multilayer = layout?.groups.size > 1;
+  const useGeneralContact = generalContact || multilayer || unilateral;
+  const isolateLayers = multilayer && interlayerContact === 'none';
+  if (multilayer && !['contact', 'none'].includes(interlayerContact)) {
+    throw new Error('Choose contact or independent Z layers for the export.');
+  }
+  if (unilateral && (!layout || abutments.length < 2)) {
+    throw new Error('Unilateral support mode needs the terminal joint faces of each planar Z layer.');
   }
 
   // Every point at which a boundary condition or a load will be applied. Each
   // block gets a node there if the point touches it, so a support imposed off
   // the ring is still attached where it was asked for.
   const out0 = [];
-  const anchors = [
-    ...supports.filter(Boolean),
-    ...pinPoints,
-    ...(forces.points ?? []).filter(Boolean),
-  ];
+  const prescribedForceTargets = layout && (forces.points ?? []).map((point, i) => {
+    if (!point || !Math.hypot(...forceComponent(forces, i))) return [];
+    return positionedForceTargets(forces, i, layout);
+  });
+  const anchors = unilateral ? [] : [...supports.filter(Boolean), ...pinPoints];
 
   // The two joints that bound block i, in that order: joints[i] is its "lo"
   // face and joints[i + 1] its "hi" one. THE ORDER IS THE WHOLE POINT --- it
@@ -1368,10 +1464,17 @@ export function abaqusInput(model, opt = {}) {
   const meshes = solids.map((faces, i) => blockMesh(faces, {
     section: sections?.[i] ?? null,
     thickness: thickness?.[i] ?? 1,
-    anchors,
+    anchors: [...anchors, ...(forces.points ?? []).filter((point, j) => point
+      && (!layout || prescribedForceTargets[j].some(({ block }) => block === i)))],
     joints: chain ? [chain[i], chain[i + 1]] : [],
     refine,
+    depthStart: depthStarts?.[i],
   }));
+  if (layout && meshes.some((mesh) => !mesh.elements.length)) {
+    const block = meshes.findIndex((mesh) => !mesh.elements.length);
+    throw new Error(`Block ${block + 1}: the mesher produced no valid solid elements.`);
+  }
+  const beds = unilateral ? rigidAbutments(meshes, layout, abutments) : [];
 
   // Which blocks found which of their two faces. A model whose blocks do not
   // quite touch loses a face here and there, and THAT IS PER JOINT, not per
@@ -1383,7 +1486,7 @@ export function abaqusInput(model, opt = {}) {
     return { lo: w.has('lo'), hi: w.has('hi') };
   });
   const degraded = [];
-  if (!generalContact) {
+  if (!useGeneralContact) {
     for (let i = 0; i + 1 < meshes.length; i++) {
       if (!faces[i].hi || !faces[i + 1].lo) degraded.push(i + 1);
     }
@@ -1421,6 +1524,11 @@ export function abaqusInput(model, opt = {}) {
   out.push(`** ${title}`);
   out.push('** Generated by aLoTiA. Units follow the active model unit system.');
   out.push('** X = arch horizontal coordinate, Y = out-of-plane depth, Z = vertical coordinate.');
+  if (layout) out.push('** App Z starts are Abaqus Y coordinates. Block width extends from that first face.');
+  if (multilayer) out.push(isolateLayers
+    ? '** Independent strata: no contact is active between different Z starts.'
+    : '** Exterior contact uses the supplied block geometry. Bond and ties require explicit definition.');
+  if (beds.length) out.push('** Fixed rigid abutments are defined from terminal joint geometry. Unilateral contact permits separation.');
   out.push('** A voussoir bounded by two joints is meshed as a structured grid of C3D8');
   out.push(`** hexahedra, at least ${across} across the ring thickness by ${along} along the arch by`);
   out.push(`** ${through} through the depth, with a further division at every traced vertex and at`);
@@ -1453,6 +1561,17 @@ export function abaqusInput(model, opt = {}) {
     }
     out.push(`*Solid Section, elset=${part}_ALL, material=STONE_${i + 1}`);
     out.push(',');
+    out.push('*End Part');
+  });
+
+  beds.forEach(({ name, nodes }) => {
+    out.push(`*Part, name=${name}`);
+    out.push('*Node');
+    nodes.forEach((row, i) => out.push(`${i + 1}, ${row.map(fmt).join(', ')}`));
+    out.push('*Element, type=R3D4, elset=PLATE');
+    out.push('1, 1, 2, 3, 4');
+    out.push('*Surface, type=ELEMENT, name=FACE');
+    out.push('PLATE, SPOS');
     out.push('*End Part');
   });
 
@@ -1493,8 +1612,41 @@ export function abaqusInput(model, opt = {}) {
     });
   });
 
+  beds.forEach(({ name, block, facets }) => {
+    const instance = `${name}_I`;
+    out.push(`*Instance, name=${instance}, part=${name}`);
+    out.push('*End Instance');
+    out.push(`*Nset, nset=${name}_REF, instance=${instance}`);
+    out.push('5');
+    out.push(`*Rigid Body, ref node=${name}_REF, elset=${instance}.PLATE`);
+    out.push(`*Surface, type=ELEMENT, name=${name}_STONE`);
+    facets.forEach(({ element, side }) => out.push(`${instanceNames(block)[0]}.${element}, ${side}`));
+  });
+
+  const contactDomains = isolateLayers
+    ? [...layout.groups.values()].map((ids, i) => ({ name: `ALOTIA_LAYER_${i + 1}`, ids }))
+    : beds.length ? [{ name: 'ALOTIA_STONES', ids: meshes.map((_, i) => i) }] : [];
+  contactDomains.forEach(({ name, ids }) => {
+    out.push(`*Surface, type=ELEMENT, name=${name}`);
+    ids.forEach((block) => {
+      const inst = instanceNames(block)[0];
+      meshes[block].exterior.forEach(({ element, side }) => out.push(`${inst}.${element}, ${side}`));
+    });
+  });
+
   const supportSets = pinPoints.map((p) => activeLineSets(meshes, p, { limit: 10 }));
-  const forceSets = (forces.points ?? []).map((p) => activeLineSets(meshes, p, { limit: 12 }));
+  const forceSets = (forces.points ?? []).map((point, i) => {
+    if (layout) {
+      return prescribedForceTargets[i].map(({ block, depth, share }) => {
+        const weightedNodes = pointLoadWeights(meshes[block], point, layout.ranges[block], depth, layout.tol);
+        if (!weightedNodes) throw new Error(`Force ${i + 1}: cannot preserve its line of action on block ${block + 1}.`);
+        return { block, ids: [...weightedNodes.keys()], weights: [...weightedNodes.values()].map((w) => w * share) };
+      });
+    }
+    const sets = activeLineSets(meshes, point, { limit: 12 });
+    const count = sets.reduce((sum, row) => sum + row.ids.length, 0);
+    return sets.map((set) => ({ ...set, weights: set.ids.map(() => 1 / count) }));
+  });
   const faceSupports = faceMode
     ? rollerFaces(meshes, supports.filter(Boolean), chain) : [];
 
@@ -1631,13 +1783,21 @@ export function abaqusInput(model, opt = {}) {
   // accepts *Contact inside a step; written there for this implicit step it
   // is dropped (on import into CAE) or rejected, and the courses fall through
   // one another as if no interaction had been defined at all.
-  if (generalContact) {
-    out.push('** Running-bond assembly: contact is discovered over every exterior face.');
+  if (useGeneralContact) {
     out.push('*Contact, op=NEW');
-    out.push('*Contact Inclusions, ALL EXTERIOR');
+    if (contactDomains.length) {
+      out.push('*Contact Inclusions');
+      contactDomains.forEach(({ name }) => out.push(`${name}, ${name}`));
+    } else {
+      out.push('*Contact Inclusions, ALL EXTERIOR');
+    }
     out.push('*Contact Property Assignment');
     out.push(', , STONE_FRICTION');
   }
+  beds.forEach(({ name }) => {
+    out.push('*Contact Pair, interaction=STONE_FRICTION, type=SURFACE TO SURFACE');
+    out.push(`${name}_STONE, ${name}_I.FACE`);
+  });
 
   // THE CONTACT PAIRS ARE MODEL DATA, and they were written inside the first
   // step. Abaqus/Standard refuses that --- "the contact pair keyword should be
@@ -1650,7 +1810,7 @@ export function abaqusInput(model, opt = {}) {
   // the step for. One of the two was fixed and the other left behind, which is
   // what happens when a fix is applied to the case in front of one rather than
   // to the rule.
-  if (!generalContact) {
+  if (!useGeneralContact) {
     out.push('** One pair per joint, and each pair is exactly the two faces that abut:');
     out.push('** the hi face of a voussoir against the lo face of the next.');
     out.push('** The first surface named is the slave.');
@@ -1689,8 +1849,14 @@ export function abaqusInput(model, opt = {}) {
         + (c.joint === undefined ? '' : ` --- joint ${c.joint}${c.face ? `, ${c.face}` : ''}`));
     });
   }
-  out.push('** Cylindrical hinge lines: solid elements have translational DOFs only,');
-  out.push('** so constraining the line nodes in U1-U3 leaves block rotation to contact kinematics.');
+  if (supportSets.length) {
+    out.push('** Cylindrical hinge lines: solid elements have translational DOFs only,');
+    out.push('** so constraining the line nodes in U1-U3 leaves block rotation to contact kinematics.');
+  }
+  beds.forEach(({ name }) => {
+    out.push('*Boundary');
+    out.push(`${name}_REF, 1, 6, 0.`);
+  });
   supportSets.forEach((sets, si) => {
     sets.forEach(({ block: bi }) => {
       const base = `SUPPORT_${pinTag(si)}_B${bi + 1}`;
@@ -1723,13 +1889,12 @@ export function abaqusInput(model, opt = {}) {
   });
   forceSets.forEach((sets, fi) => {
     const [fx, fy] = forceComponent(forces, fi);
-    const count = sets.reduce((sum, row) => sum + row.ids.length, 0);
-    sets.forEach(({ block: bi, ids }) => {
-      if (!ids.length || !(Math.hypot(fx, fy) > 0) || !(count > 0)) return;
-      const nodalX = fx / count;
-      const nodalZ = -fy / count;
+    sets.forEach(({ block: bi, ids, weights }) => {
+      if (!ids.length || !(Math.hypot(fx, fy) > 0)) return;
       out.push('*Cload');
-      ids.forEach((id) => {
+      ids.forEach((id, i) => {
+        const nodalX = fx * weights[i];
+        const nodalZ = -fy * weights[i];
         // A node under a nodal *Transform reads its load in the local system.
         const n = transformed.get(`${bi}:${id}`)?.normal;
         const c1 = n ? nodalX * n[0] + nodalZ * n[1] : nodalX;
@@ -1747,7 +1912,7 @@ export function abaqusInput(model, opt = {}) {
   out.push('*Element Output, directions=YES');
   out.push('S, E');
   out.push('*Contact Output');
-  out.push('CSTRESS, CDISP');
+  out.push('CSTRESS, CDISP, CFORCE, CSTATUS');
   out.push('*Output, history, frequency=1');
   out.push('*Energy Output');
   out.push('ALLIE, ALLKE, ALLWK, ALLFD');
@@ -1767,10 +1932,8 @@ export function abaqusInput(model, opt = {}) {
   // alone, since a second GRAV on the same set would replace the first and
   // ramp the weight from zero along with the action.
   //
-  // The step time then IS the multiplier, scaled: alpha = alphaMax * t, and
-  // the collapse value is the last t the solver carried. Reading it from the
-  // energy balance rather than from the failure to converge is the honest
-  // criterion: the kinetic energy leaves zero when the blocks start to move.
+  // The step time sets the load multiplier, alpha = alphaMax * t. Numerical
+  // onset should be diagnosed from the force, displacement and contact history.
   if (lateral) {
     const alphaMax = Math.abs(Number(lateral.alphaMax) || 1);
     const dir = Number(lateral.direction) >= 0 ? 1 : -1;
@@ -1779,8 +1942,8 @@ export function abaqusInput(model, opt = {}) {
     out.push('0.005, 1., 1e-09, 0.02');
     out.push(`** alpha = ${fmt(alphaMax)} * (step time): a horizontal body force`);
     out.push('** proportional to the mass, gravity held at its full value.');
-    out.push('** The multiplier at collapse is alphaMax times the last step time');
-    out.push('** the solver carried, and ALLKE says when the motion began.');
+    out.push('** Evaluate onset using load-displacement response, sustained contact motion');
+    out.push('** and energy balance. Solver termination alone does not determine collapse.');
     // Written for tools/odb_alpha.py to read, so that the multiplier can be
     // recovered from the results without the file that produced them being at
     // hand, and so that the deck carries the value it is meant to reproduce.
@@ -1805,7 +1968,7 @@ export function abaqusInput(model, opt = {}) {
     out.push('*Element Output, directions=YES');
     out.push('S, E');
     out.push('*Contact Output');
-    out.push('CSTRESS, CDISP');   // CDISP carries COPEN and CSLIP
+    out.push('CSTRESS, CDISP, CFORCE, CSTATUS');   // CDISP carries COPEN and CSLIP
     out.push('*Output, history, time interval=0.005');
     out.push('*Energy Output');
     out.push('ALLIE, ALLKE, ALLWK, ALLFD');

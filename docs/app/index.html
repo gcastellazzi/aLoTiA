@@ -634,19 +634,36 @@ Plain text, with **bold**, *emph*, _underline_ and
         <label class="inline" title="Elements across the ring thickness of one voussoir. Two is the least that shows a stress gradient.">mesh
           <input id="abaqusRefine" type="number" min="2" max="12" step="1" value="3">
         </label>
-        <label class="inline" title="Hinge lines only, face-normal rollers, every end-face node hinged, or the hinges of the mechanism that do not move, pinned, with the abutment faces on rollers.">supports
+        <label class="inline" title="Elements through each layer's transverse width">depth mesh
+          <input id="abaqusDepthMesh" type="number" min="1" max="12" step="1" value="2">
+        </label>
+        <label class="inline" title="Unilateral supports use the terminal joint geometry and permit lift-off. Hinge and roller options constrain the selected nodes.">supports
           <select id="abaqusSupports">
             <option value="hinges">A/B hinge lines</option>
+            <option value="unilateral-abutments">Rigid unilateral abutments</option>
             <option value="face-rollers">A/B hinges + face rollers</option>
             <option value="face-hinges">All end-face nodes hinged</option>
             <option value="mechanism-rollers">Mechanism centres + face rollers</option>
           </select>
         </label>
+        <label class="inline" title="Exterior contact permits separation and frictional transfer. Independent layers have no contact between Z layers." hidden>layers
+          <select id="abaqusLayerContact">
+            <option value="contact">Exterior contact</option>
+            <option value="none">Independent layers</option>
+          </select>
+        </label>
         <label class="inline" title="Repeat the lune round the axis: the whole dome, in the view and in the exported model."><input type="checkbox" id="full3D"> full dome</label>
         <label class="inline" title="Add a second step that holds gravity and ramps a horizontal body force proportional to the masses, so the model reports its own activation multiplier."><input type="checkbox" id="abaqusLateral"> lateral &alpha;</label>
+        <label class="inline" hidden title="Maximum applied horizontal acceleration in units of g">α max
+          <input id="abaqusAlphaMax" type="number" min="0.001" step="0.01" value="1">
+        </label>
+        <label class="inline" hidden>direction
+          <select id="abaqusAlphaDirection"><option value="1">+X</option><option value="-1">−X</option></select>
+        </label>
         <button id="exportAbaqus" type="button" title="Export an Abaqus .inp model">export</button>
         <span class="hint">drag to turn &middot; wheel to zoom &middot; shift-drag to pan</span>
       </div>
+      <p id="abaqusStatus" class="meta plot-status" role="status" hidden></p>
       <p id="plotStatus" class="meta plot-status" hidden>Click a joint for N-M, or generate a circular ring for t/ri.</p>
       <figcaption id="sideCaption">Force polygon</figcaption>
     </figure>
@@ -696,6 +713,6 @@ Plain text, with **bold**, *emph*, _underline_ and
     &middot; Giovanni Castellazzi, DICAM, University of Bologna</p>
 </footer>
 
-<script type="module" src="js/app.js?v=20261112-context-help"></script>
+<script type="module" src="js/app.js?v=20261126-z-export"></script>
 </body>
 </html>
