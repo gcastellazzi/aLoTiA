@@ -4,6 +4,7 @@
  * the project's length unit. Reinforcement never changes weights or mechanisms.
  */
 import { SYSTEMS } from './units.js';
+import { reinforcementFormat } from './reinforcement-units.js?v=20261209-project-units';
 import { layersOf } from './layers.js?v=20261112-joints';
 import { blockRole } from './region-roles.js';
 import { bestLineForThrust, collapseRange } from './mechanism.js?v=20261208-frcm';
@@ -73,7 +74,7 @@ export function reinforcementIssues(model, r, system = 'SI') {
   if (!layer) return ['The reinforcement layer no longer exists.'];
   const layout = reinforcementLayout(model, r, system);
   if (!layout || !(layout.availableMm > 0)) return ['This layer has no structural depth.'];
-  if (!layout.fits) return [`Required depth ${layout.requiredMm.toPrecision(5)} mm exceeds available depth ${layout.availableMm.toPrecision(5)} mm (including gaps and both edge margins).`];
+  if (!layout.fits) return [`Required depth ${reinforcementFormat(layout.requiredMm, 'length', system)} exceeds available depth ${reinforcementFormat(layout.availableMm, 'length', system)} (including gaps and both edge margins).`];
   return [];
 }
 

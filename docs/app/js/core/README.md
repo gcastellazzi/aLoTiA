@@ -48,6 +48,13 @@ combined sections count each layer's reinforcement once.
 
 ### Depth and strip layout in 3D
 
+All reinforcement inputs and readings follow the project's **Units** selection,
+including equivalent fibre thickness, reference/selected stress, effective area,
+tensile capacity and optional force cap. Changing units also converts uncommitted
+form values and retains blank optional inputs. The catalogue and saved records
+keep their explicitly named canonical mm / mm² / MPa / kN fields internally for
+backward compatibility; conversion occurs only at the interface boundary.
+
 The interface calls the out-of-plane Z dimension **depth b**. **Thickness t**
 continues to mean intrados-to-extrados thickness in the XY drawing. Existing
 JSON `thickness` properties are retained for compatibility; no project migration

@@ -1,7 +1,8 @@
-import { reinforcementForce, reinforcementIssues, reinforcementLayout, jointReinforcements } from '../core/reinforcement.js?v=20261209-strips2';
+import { reinforcementForce, reinforcementIssues, reinforcementLayout, jointReinforcements } from '../core/reinforcement.js?v=20261209-project-units';
 import { modelInLayer, layersOf } from '../core/layers.js?v=20261112-joints';
 import { blockRole } from '../core/region-roles.js';
 import { figureFont } from './fonts.js';
+import { reinforcementUnits, reinforcementToProject, reinforcementFromProject, reinforcementFormat } from '../core/reinforcement-units.js?v=20261209-project-units';
 
 /** A static equilibrium sketch replaces the unreinforced opening animation.
  * T is the normal component supplied by the fibres, not a computed strain. */
@@ -46,16 +47,38 @@ export function drawReinforcedSection(axes, section, unit) {
  * without changing the saved project or its analysis. */
 export function reinforcementControls(ui, state, hooks) {
   let products = [], selected = null, draft = null, mode = null, manualStress = false;
+  let displaySystem = state.system;
   const field = (name) => ui[`rf${name}`];
   const number = (name) => Number(field(name).value);
   const product = () => products.find((p) => p.id === field('Product').value);
   const strips = () => state.model?.reinforcements ?? [];
   const say = (text) => { field('Status').textContent = text; };
+  const quantities = { Width: 'length', Gap: 'length', Edge: 'length', Stress: 'stress', Cap: 'force' };
+  const inputValue = (value) => String(Number(value.toPrecision(15)));
+  const display = (value, quantity) => inputValue(reinforcementToProject(value, quantity, state.system));
+  const canonical = (name) => reinforcementFromProject(number(name), quantities[name], state.system);
+  const fmt = (value, quantity, precision) => reinforcementFormat(value, quantity, state.system, precision);
+  function syncUnits() {
+    if (displaySystem !== state.system) {
+      for (const [name, quantity] of Object.entries(quantities)) {
+        if (field(name).value.trim() === '') continue;
+        const source = reinforcementFromProject(number(name), quantity, displaySystem);
+        field(name).value = display(source, quantity);
+      }
+      displaySystem = state.system;
+    }
+    const u = reinforcementUnits(state.system);
+    for (const [name, text] of [['Width', 'Width of one strip'], ['Gap', 'Clear gap between strips'],
+      ['Edge', 'Minimum clearance at each edge'], ['Stress', 'Selected stress'], ['Cap', 'Optional total force cap']]) {
+      field(`${name}Label`).textContent = `${text} (${u[quantities[name]].label})`;
+    }
+  }
   function options(select, values, desired = select.value) {
     select.replaceChildren(...values.map(([value, label]) => new Option(label, value)));
     if (values.some(([v]) => v === desired)) select.value = desired;
   }
   function cascade(from = 'Fibre', desired = {}) {
+    syncUnits();
     const unique = (rows, key) => [...new Set(rows.map((p) => p[key]))].map((s) => [s, s]);
     if (from === 'Fibre') options(field('Fibre'), unique(products, 'fibre'), desired.fibre);
     const fibres = products.filter((p) => p.fibre === field('Fibre').value);
@@ -65,42 +88,45 @@ export function reinforcementControls(ui, state, hooks) {
     const p = product();
     if (!p) return;
     options(field('Direction'), Object.keys(p.equivalentThickness).map((s) => [s, s]), desired.direction ?? p.defaultDirection);
-    field('Width').value = p.defaultWidth;
+    field('Width').value = display(p.defaultWidth, 'length');
     field('Plies').value = 1;
     field('Plies').max = p.maxPlies ?? '';
     field('Count').value = 1;
     field('Gap').value = 0; field('Edge').value = 0;
-    field('Stress').value = p.defaultStress ?? '';
+    field('Stress').value = p.defaultStress == null ? '' : display(p.defaultStress, 'stress');
     field('Cap').value = '';
     manualStress = false;
     describe();
   }
   function value(points = draft ?? [[0, 0], [1, 0]]) {
+    syncUnits();
     return { id: selected ?? `rf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       product: structuredClone(product()), direction: field('Direction').value,
       layerKey: field('Layer').value, face: field('Face').value, points,
-      widthMm: number('Width'), count: number('Count'), plies: number('Plies'),
-      gapMm: number('Gap'), edgeMm: number('Edge'),
-      stressMPa: number('Stress'), customStress: manualStress,
-      capKN: field('Cap').value.trim() ? number('Cap') : null, enabled: true };
+      widthMm: canonical('Width'), count: number('Count'), plies: number('Plies'),
+      gapMm: canonical('Gap'), edgeMm: canonical('Edge'),
+      stressMPa: canonical('Stress'), customStress: manualStress,
+      capKN: field('Cap').value.trim() ? canonical('Cap') : null, enabled: true };
   }
   function describe() {
+    syncUnits();
     const p = product();
     field('ProductInfo').replaceChildren();
     if (!p) return;
     const a = document.createElement('a'); a.href = p.source; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Manufacturer sheet';
-    field('ProductInfo').append(document.createTextNode(`t eq = ${p.equivalentThickness[field('Direction').value]} mm · reference σ = ${p.referenceStress ?? 'unavailable'} MPa. ${p.notes} `), a);
+    field('ProductInfo').append(document.createTextNode(`t eq = ${fmt(p.equivalentThickness[field('Direction').value], 'length')} · reference σ = ${p.referenceStress == null ? 'unavailable' : fmt(p.referenceStress, 'stress')}. `), a);
     const f = reinforcementForce(value());
-    field('Capacity').textContent = f ? `A eff = ${f.area.toPrecision(5)} mm² · Tmax = ${f.capacityKN.toPrecision(5)} kN`
+    field('Capacity').textContent = f ? `A eff = ${fmt(f.area, 'area')} · Tmax = ${fmt(f.capacityKN, 'force')}`
       : 'Enter valid dimensions and stress. An undocumented direction requires an explicitly entered stress.';
     const layout = reinforcementLayout(state.model, value(), state.system);
     field('Layout').className = `meta${layout && !layout.fits ? ' bad' : ''}`;
     field('Layout').textContent = layout
-      ? `Depth available ${layout.availableMm.toPrecision(5)} mm · required ${layout.requiredMm.toPrecision(5)} mm. `
-        + (layout.fits ? `Fits centred: ${layout.actualEdgeMm.toPrecision(5)} mm clear at each edge.` : 'Does not fit: reduce strips, gaps or margins, or increase the layer depth.')
+      ? `Depth available ${fmt(layout.availableMm, 'length')} · required ${fmt(layout.requiredMm, 'length')}. `
+        + (layout.fits ? `Fits centred: ${fmt(layout.actualEdgeMm, 'length')} clear at each edge.` : 'Does not fit: reduce strips, gaps or margins, or increase the layer depth.')
       : 'Select a calibrated structural Z layer to check available depth.';
   }
   function report() {
+    syncUnits();
     const ls = layersOf(state.model).filter((l) => l.indices.some((i) => blockRole(state.model, i) === 'structure'));
     options(field('Layer'), ls.map((l) => [l.key, hooks.layerLabel(l.key)]));
     field('List').replaceChildren();
@@ -116,8 +142,8 @@ export function reinforcementControls(ui, state, hooks) {
       const coverage = jointReinforcements(modelInLayer(state.model, r.layerKey), state.model, r.layerKey, state.system)
         .filter((fs) => fs.some((f) => f.id === r.id)).length;
       const detail = document.createElement('div'); detail.className = 'meta';
-      detail.textContent = `${r.count} × ${r.widthMm} mm · ${r.plies} plies · ${f?.capacityKN.toPrecision(4) ?? '?'} kN · ${coverage} joints`;
-      detail.textContent += ` · gap ${r.gapMm ?? 0} mm · min. edge ${r.edgeMm ?? 0} mm`;
+      detail.textContent = `${r.count} × ${fmt(r.widthMm, 'length')} · ${r.plies} plies · ${f ? fmt(f.capacityKN, 'force', 4) : '?'} · ${coverage} joints`;
+      detail.textContent += ` · gap ${fmt(r.gapMm ?? 0, 'length')} · min. edge ${fmt(r.edgeMm ?? 0, 'length')}`;
       if (issues.length) detail.textContent += ` · inactive: ${issues.join(' ')}`;
       else if (!coverage && r.enabled !== false) detail.textContent += ' · no joint crossed on this face';
       li.append(check, select, detail, remove); field('List').append(li);
@@ -128,7 +154,9 @@ export function reinforcementControls(ui, state, hooks) {
     selected = r.id;
     cascade('Fibre', { ...r.product, direction: r.direction });
     field('Layer').value = r.layerKey; field('Face').value = r.face;
-    for (const [k, v] of [['Width', r.widthMm], ['Count', r.count], ['Plies', r.plies], ['Gap', r.gapMm ?? 0], ['Edge', r.edgeMm ?? 0], ['Stress', r.stressMPa], ['Cap', r.capKN ?? '']]) field(k).value = v;
+    for (const [k, v] of [['Width', r.widthMm], ['Count', r.count], ['Plies', r.plies], ['Gap', r.gapMm ?? 0], ['Edge', r.edgeMm ?? 0], ['Stress', r.stressMPa], ['Cap', r.capKN ?? '']]) {
+      field(k).value = quantities[k] && v !== '' ? display(v, quantities[k]) : v;
+    }
     manualStress = !!r.customStress;
     report(); say('Selected. Change properties and Apply, or choose another layer and Copy.'); hooks.draw();
   }
@@ -199,7 +227,11 @@ export function reinforcementControls(ui, state, hooks) {
     });
   }
   for (const [name, next] of [['Fibre', 'Manufacturer'], ['Manufacturer', 'Product'], ['Product', 'Product']]) field(name).addEventListener('change', () => cascade(next));
-  field('Direction').addEventListener('change', () => { manualStress = false; field('Stress').value = product()?.stressDirections.includes(field('Direction').value) ? product().defaultStress ?? '' : ''; describe(); });
+  field('Direction').addEventListener('change', () => {
+    manualStress = false; const p = product();
+    field('Stress').value = p?.stressDirections.includes(field('Direction').value) && p.defaultStress != null ? display(p.defaultStress, 'stress') : '';
+    describe();
+  });
   for (const name of ['Width', 'Count', 'Plies', 'Gap', 'Edge', 'Stress', 'Cap']) field(name).addEventListener('input', () => { if (name === 'Stress') manualStress = true; describe(); });
   field('Layer').addEventListener('change', describe);
   field('Trace').addEventListener('click', () => begin('trace'));

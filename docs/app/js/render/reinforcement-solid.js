@@ -1,4 +1,4 @@
-import { reinforcementLayout, reinforcementIssues } from '../core/reinforcement.js?v=20261209-strips2';
+import { reinforcementLayout, reinforcementIssues } from '../core/reinforcement.js?v=20261209-project-units';
 import { layersOf } from '../core/layers.js?v=20261112-joints';
 import { blockRole } from '../core/region-roles.js';
 

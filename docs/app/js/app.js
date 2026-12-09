@@ -1,8 +1,8 @@
 import { installContextHelp } from './render/context-help.js';
-import { reinforcementControls, drawReinforcedSection } from './render/reinforcement-controls.js?v=20261209-strips2';
-import { compositeSurfaces, splitStripFaces } from './render/reinforcement-solid.js?v=20261209-strips2';
+import { reinforcementControls, drawReinforcedSection } from './render/reinforcement-controls.js?v=20261209-project-units';
+import { compositeSurfaces, splitStripFaces } from './render/reinforcement-solid.js?v=20261209-project-units';
 import { jointReinforcements, sectionPoint, reinforcedAssessment, reinforcedDomain,
-  findReinforcedLine } from './core/reinforcement.js?v=20261209-strips2';
+  findReinforcedLine } from './core/reinforcement.js?v=20261209-project-units';
 import { settlementMotion, settlementTransforms } from './core/settlement.js';
 import { figureFont, setFigureFont } from './render/fonts.js';
 /**
@@ -49,11 +49,11 @@ import {
 import {
   SYSTEMS, unitsPerPixel, scaleModel, format, archDimensions,
   convertModel, conversionFactors,
-} from './core/units.js?v=20261209-strips2';
+} from './core/units.js?v=20261209-project-units';
 
 import {
   serialise, deserialise, suggestedName, FORMAT,
-} from './core/persist.js?v=20261209-strips2';
+} from './core/persist.js?v=20261209-project-units';
 import { abaqusInput, layerAbutments } from './core/abaqus.js?v=20261126-z-export';
 import {
   multiplierInput, mechanismMultiplier, minimumMultiplier, rotationCentres,
@@ -76,7 +76,7 @@ import { cutRadially, blockCentroid, blockArea } from './core/profile.js';
 import {
   frame, projectedBounds, solidCentre, recenteredSolids,
   drawSolids, drawAxis, drawReferenceFrame, parallels, drawParallels,
-} from './render/solid.js?v=20261209-strips2';
+} from './render/solid.js?v=20261209-project-units';
 
 const DATA = 'data/examples/';
 
@@ -88,6 +88,8 @@ const ui = {
   rfDirection: el('rfDirection'), rfProductInfo: el('rfProductInfo'), rfWidth: el('rfWidth'),
   rfCount: el('rfCount'), rfPlies: el('rfPlies'), rfStress: el('rfStress'), rfCap: el('rfCap'),
   rfGap: el('rfGap'), rfEdge: el('rfEdge'), rfLayout: el('rfLayout'),
+  rfWidthLabel: el('rfWidthLabel'), rfGapLabel: el('rfGapLabel'), rfEdgeLabel: el('rfEdgeLabel'),
+  rfStressLabel: el('rfStressLabel'), rfCapLabel: el('rfCapLabel'),
   showCompositeStrips: el('showCompositeStrips'), solidCompositeLegend: el('solidCompositeLegend'),
   solidCompositeStatus: el('solidCompositeStatus'),
   rfCapacity: el('rfCapacity'), rfLayer: el('rfLayer'), rfFace: el('rfFace'), rfTrace: el('rfTrace'),

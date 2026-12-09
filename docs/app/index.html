@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aLOTofImaginArches — funicular analysis of masonry arches</title>
 <link rel="stylesheet" href="../css/ui-kit.css">
-<link rel="stylesheet" href="css/app.css?v=20261209-strips2">
+<link rel="stylesheet" href="css/app.css?v=20261209-project-units">
 </head>
 <body>
 
@@ -406,19 +406,19 @@
       </section>
       <section data-area="reinforcement-size">
         <h2>Strip properties</h2>
-        <label>Width of one strip (mm) <input id="rfWidth" type="number" min="0" step="any" value="250"></label>
+        <label><span id="rfWidthLabel">Width of one strip (m)</span> <input id="rfWidth" type="number" min="0" step="any" value="0.25"></label>
         <div class="row">
           <label>Strips side by side <input id="rfCount" type="number" min="1" step="1" value="1"></label>
           <label>Superimposed plies <input id="rfPlies" type="number" min="1" step="1" value="1"></label>
         </div>
-        <label>Clear gap between strips (mm) <input id="rfGap" type="number" min="0" step="any" value="0"></label>
-        <label>Minimum clearance at each edge (mm) <input id="rfEdge" type="number" min="0" step="any" value="0"></label>
+        <label><span id="rfGapLabel">Clear gap between strips (m)</span> <input id="rfGap" type="number" min="0" step="any" value="0"></label>
+        <label><span id="rfEdgeLabel">Minimum clearance at each edge (m)</span> <input id="rfEdge" type="number" min="0" step="any" value="0"></label>
         <p id="rfLayout" class="meta" role="status"></p>
         <p data-help-for="#rfGap" data-help-title="Strip layout along Z" class="hint">The strip set is centred in the common available depth of its Z layer. Required depth = strip count × strip width + (count − 1) × clear gap + twice the minimum edge clearance. Actual edge clearances are equal and may be larger than the minimum. Gaps and margins add no fibre area or tensile capacity. Superimposed plies share the same footprint.</p>
-        <label>Selected stress (MPa) <input id="rfStress" type="number" min="0" step="any"></label>
-        <label>Optional total force cap (kN) <input id="rfCap" type="number" min="0" step="any" placeholder="No additional cap"></label>
+        <label><span id="rfStressLabel">Selected stress (kPa)</span> <input id="rfStress" type="number" min="0" step="any"></label>
+        <label><span id="rfCapLabel">Optional total force cap (kN)</span> <input id="rfCap" type="number" min="0" step="any" placeholder="No additional cap"></label>
         <p id="rfCapacity" class="meta"></p>
-        <p data-help-for="#rfCap" data-help-title="Available tensile force" class="hint">Area = width × adjacent strips × equivalent fibre thickness × plies. Maximum force = area × selected stress, reduced by the optional cap for the entire strip set. All capacities are tension-only. Effective bond and anchorage are assumed: debonding, radial peeling and slip are not calculated. Fibre orientation follows the drawn strip. Multiple plies scale the area only within the adopted idealisation and documented product restrictions.</p>
+        <p data-help-for="#rfCap" data-help-title="Available tensile force" class="hint">All dimensions, areas, stresses and forces use the project's Units selection, including catalogue defaults. Changing Units converts entered values while preserving the same physical reinforcement. Area = width × adjacent strips × equivalent fibre thickness × plies. Maximum force = area × selected stress, reduced by the optional cap for the entire strip set. All capacities are tension-only. Effective bond and anchorage are assumed: debonding, radial peeling and slip are not calculated. Fibre orientation follows the drawn strip. Multiple plies scale the area only within the adopted idealisation and documented product restrictions.</p>
       </section>
       <section data-area="reinforcement-draw">
         <h2>Position and coverage</h2>
@@ -766,6 +766,6 @@ Plain text, with **bold**, *emph*, _underline_ and
     &middot; Giovanni Castellazzi, DICAM, University of Bologna</p>
 </footer>
 
-<script type="module" src="js/app.js?v=20261209-strips2"></script>
+<script type="module" src="js/app.js?v=20261209-project-units"></script>
 </body>
 </html>
