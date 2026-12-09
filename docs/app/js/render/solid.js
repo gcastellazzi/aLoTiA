@@ -86,11 +86,11 @@ export function solidCentre(solidList) {
 
 /** Translate solids for display without changing the mechanical model. */
 export function recenteredSolids(solidList, centre) {
-  return solidList.map((faces) => faces.map((face) => face.map((p) => [
-    p[0] - centre[0],
-    p[1] - centre[1],
-    p[2] - centre[2],
-  ])));
+  return solidList.map((faces) => faces.map((face) => {
+    const shifted = face.map((p) => [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]]);
+    if (face.rim) shifted.rim = [...face.rim];
+    return shifted;
+  }));
 }
 
 /**

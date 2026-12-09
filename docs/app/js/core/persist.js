@@ -1,5 +1,5 @@
 import { validateAngularLayer } from './poleni-layers.js';
-import { validateReinforcement } from './reinforcement.js?v=20261209-strips';
+import { validateReinforcement } from './reinforcement.js?v=20261209-strips2';
 /**
  * Saving and reopening a piece of work.
  *

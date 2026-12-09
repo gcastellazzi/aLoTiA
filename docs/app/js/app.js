@@ -1,8 +1,8 @@
 import { installContextHelp } from './render/context-help.js';
-import { reinforcementControls, drawReinforcedSection } from './render/reinforcement-controls.js?v=20261209-strips';
-import { compositeSurfaces, splitStripFaces } from './render/reinforcement-solid.js?v=20261209-strips';
+import { reinforcementControls, drawReinforcedSection } from './render/reinforcement-controls.js?v=20261209-strips2';
+import { compositeSurfaces, splitStripFaces } from './render/reinforcement-solid.js?v=20261209-strips2';
 import { jointReinforcements, sectionPoint, reinforcedAssessment, reinforcedDomain,
-  findReinforcedLine } from './core/reinforcement.js?v=20261209-strips';
+  findReinforcedLine } from './core/reinforcement.js?v=20261209-strips2';
 import { settlementMotion, settlementTransforms } from './core/settlement.js';
 import { figureFont, setFigureFont } from './render/fonts.js';
 /**
@@ -49,11 +49,11 @@ import {
 import {
   SYSTEMS, unitsPerPixel, scaleModel, format, archDimensions,
   convertModel, conversionFactors,
-} from './core/units.js?v=20261208-frcm';
+} from './core/units.js?v=20261209-strips2';
 
 import {
   serialise, deserialise, suggestedName, FORMAT,
-} from './core/persist.js?v=20261209-strips';
+} from './core/persist.js?v=20261209-strips2';
 import { abaqusInput, layerAbutments } from './core/abaqus.js?v=20261126-z-export';
 import {
   multiplierInput, mechanismMultiplier, minimumMultiplier, rotationCentres,
@@ -76,7 +76,7 @@ import { cutRadially, blockCentroid, blockArea } from './core/profile.js';
 import {
   frame, projectedBounds, solidCentre, recenteredSolids,
   drawSolids, drawAxis, drawReferenceFrame, parallels, drawParallels,
-} from './render/solid.js?v=20261209-strips';
+} from './render/solid.js?v=20261209-strips2';
 
 const DATA = 'data/examples/';
 
@@ -3341,6 +3341,7 @@ function drawImageQuad(ctx, img, corners, alpha = 0.85) {
 function draw() {
   const m = state.model;
   if (!m) return;
+  if (sideView() !== 'solid') { ui.solidCompositeLegend.hidden = true; ui.solidCompositeStatus.hidden = true; }
   syncConstructionSlider();
   const progress = ui.showConstruction.checked ? constructionProgress() : null;
   const constructing = progress && progress.step < progress.max;

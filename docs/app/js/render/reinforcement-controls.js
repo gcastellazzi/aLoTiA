@@ -1,4 +1,4 @@
-import { reinforcementForce, reinforcementIssues, reinforcementLayout, jointReinforcements } from '../core/reinforcement.js?v=20261209-strips';
+import { reinforcementForce, reinforcementIssues, reinforcementLayout, jointReinforcements } from '../core/reinforcement.js?v=20261209-strips2';
 import { modelInLayer, layersOf } from '../core/layers.js?v=20261112-joints';
 import { blockRole } from '../core/region-roles.js';
 import { figureFont } from './fonts.js';

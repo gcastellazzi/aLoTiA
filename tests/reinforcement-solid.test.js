@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { compositeColour, compositeSurfaces, splitStripFaces } from '../docs/app/js/render/reinforcement-solid.js';
-import { frame, visibleFaces } from '../docs/app/js/render/solid.js';
+import { frame, visibleFaces, recenteredSolids } from '../docs/app/js/render/solid.js';
 import { solids } from '../docs/app/js/core/dome.js';
 import { convertModel } from '../docs/app/js/core/units.js';
 
@@ -58,6 +58,8 @@ test('matching surface cells keep ribbons in front only on the camera-facing sur
   const split = splitStripFaces(masonry, scene);
   assert.ok(split[0].length > masonry[0].length);
   assert.ok(split[0].some((face) => face.rim?.includes(false)));
+  assert.ok(recenteredSolids(split, [1, 2, 3])[0].some((face) => face.rim?.includes(false)),
+    'display translation must preserve which outlines belong to the original face');
   const list = [...split, ...scene.solids];
   for (const [elevation, after] of [[-30, true], [30, false]]) {
     const ordered = visibleFaces(list, frame(-90, elevation), { split: 0 });

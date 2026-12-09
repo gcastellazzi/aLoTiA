@@ -97,7 +97,9 @@ export function scaleModel(model, k, { thicknessInPixels = true } = {}) {
     ...model,
     reinforcements: model.reinforcements?.map((r) => ({ ...r,
       points: scalePolyline(r.points, k),
-      layerKey: model.layerMode === 'poleni' ? r.layerKey : String(Number(r.layerKey) * k),
+      // XY calibration leaves the independently assigned physical Z layers
+      // and strip dimensions unchanged, just as it leaves group.z unchanged.
+      layerKey: r.layerKey,
     })),
     blocks: (model.blocks ?? []).map((p) => scalePolygon(p, k)),
     centroids: (model.centroids ?? []).map(([x, y]) => [x * k, y * k]),

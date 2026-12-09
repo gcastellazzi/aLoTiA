@@ -120,7 +120,9 @@ test('unit conversion and calibration move polylines and layer Z, preserving pro
   const m = arch(); m.groups[0].z = 1; m.reinforcements = [strip({ layerKey: '1' })];
   const scaled = scaleModel(m, 2, { thicknessInPixels: false });
   assert.deepEqual(scaled.reinforcements[0].points, [[-2, 0], [2, 0]]);
-  assert.equal(scaled.reinforcements[0].layerKey, '2');
+  assert.equal(scaled.reinforcements[0].layerKey, '1');
+  assert.equal(scaled.groups[0].z, 1);
+  assert.deepEqual(reinforcementIssues(scaled, scaled.reinforcements[0]), []);
   const mm = convertModel(m, 'SI', 'Nmm');
   assert.deepEqual(mm.reinforcements[0].points, [[-1000, 0], [1000, 0]]);
   assert.equal(mm.reinforcements[0].layerKey, '1000');
