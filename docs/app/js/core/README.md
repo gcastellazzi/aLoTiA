@@ -46,6 +46,29 @@ A boundary at a scan limit is truncated. Failure to find a numerical candidate
 is not a proof of non-existence. Superimposed Z curves retain common H/width;
 combined sections count each layer's reinforcement once.
 
+### Depth and strip layout in 3D
+
+The interface calls the out-of-plane Z dimension **depth b**. **Thickness t**
+continues to mean intrados-to-extrados thickness in the XY drawing. Existing
+JSON `thickness` properties are retained for compatibility; no project migration
+is needed. The superimposed Z-layer label is consequently H/b.
+
+A strip set is centred within its layer's minimum structural depth. The required
+depth in mm is `count × widthMm + (count − 1) × gapMm + 2 × edgeMm`, where edgeMm
+is a minimum clearance at each edge. The actual equal edge clearances may be
+larger. Neither gaps nor margins increase tensile area. Old strips default to
+zero gap and zero minimum clearance. Reducing the layer depth deactivates sets
+that no longer fit, preserving their editable geometry and properties.
+
+In **Blocks**, **Composite strips** toggles the thin surface ribbons and their
+material legend. Each adjacent strip occupies its own Z interval. Plies share
+one footprint; equivalent fibre thickness is not treated as applied mortar
+thickness. Surfaces are depth-sorted together with the masonry, with matching
+surface subdivisions at strip boundaries. Colour identifies the material:
+dark grey for carbon / generic FRP, dark brown for basalt, brown-grey for
+basalt/steel hybrids, teal for glass and blue-grey for steel. This display does
+not add mass, change the mechanical model or export reinforcement to Abaqus.
+
 ### Section equilibrium and assumptions
 
 Compression is negative. At each joint the actual force-polygon ray is resolved

@@ -4,7 +4,7 @@
  "saved": "2026-12-08T00:00:00.000Z",
  "exampleName": "FRCM reinforced circular arch",
  "imageName": null,
- "notes": "# Ideal-bond FRCM comparison\n\nA circular masonry arch: inner radius 4 m, radial depth 0.32 m, out-of-plane width 1 m, 16 voussoirs and unit weight 20 kN/m³.\n\nTwo Kimitech BS ST 200 System + Basic MALTA M15/F strips follow intrados and extrados. Each is 250 mm wide, one ply, equivalent fibre thickness 0.035 mm and selected stress 1182 MPa, giving 10.3425 kN nominal tensile capacity.\n\nOpen Reinforcement, then Heyman. Include reinforcement compares the blue ideal reinforced domain with the original no-tension domain. GSF always refers to the unreinforced masonry. Find admissible LoT at current H optimises the free equilibrium parameters.\n\nThis is a numerical verification example, not an experimentally validated strengthened arch or a design check. Effective bond and anchorage, unlimited masonry compression and no sliding are assumed. Debonding and radial peeling are not checked. The catalogue stress is used as a comparative input.\n",
+ "notes": "# Ideal-bond FRCM comparison\n\nA circular masonry arch: inner radius 4 m, radial depth 0.32 m, out-of-plane width 1 m, 16 voussoirs and unit weight 20 kN/m³.\n\nKimitech BS ST 200 System + Basic MALTA M15/F follows intrados and extrados. Each strip is 250 mm wide, one ply, equivalent fibre thickness 0.035 mm and selected stress 1182 MPa, giving 10.3425 kN nominal tensile capacity. The intrados has one centred strip. The extrados has two strips side by side, with a 100 mm clear gap and 50 mm minimum clearance at each edge. Their occupied width is 600 mm, their required depth including minimum margins is 700 mm, and the actual centred edge clearances in the 1000 mm layer are 200 mm. The extrados tensile capacity is 20.685 kN. Open Blocks and toggle Composite strips to see their footprints in 3D.\n\nOpen Reinforcement, then Heyman. Include reinforcement compares the blue ideal reinforced domain with the original no-tension domain. GSF always refers to the unreinforced masonry. Find admissible LoT at current H optimises the free equilibrium parameters.\n\nThis is a numerical verification example, not an experimentally validated strengthened arch or a design check. Effective bond and anchorage, unlimited masonry compression and no sliding are assumed. Debonding and radial peeling are not checked. The catalogue stress is used as a comparative input.\n",
  "log": [],
  "image": null,
  "imagePerspective": {
@@ -130,7 +130,9 @@
     "stressMPa": 1182,
     "customStress": false,
     "capKN": null,
-    "enabled": true
+    "enabled": true,
+    "gapMm": 0,
+    "edgeMm": 50
    },
    {
     "id": "rf-demo-2",
@@ -235,12 +237,14 @@
      ]
     ],
     "widthMm": 250,
-    "count": 1,
+    "count": 2,
     "plies": 1,
     "stressMPa": 1182,
     "customStress": false,
     "capKN": null,
-    "enabled": true
+    "enabled": true,
+    "gapMm": 100,
+    "edgeMm": 50
    }
   ],
   "groups": [
@@ -837,5 +841,6 @@
   "startPos": 112.753594288864,
   "split": 50,
   "thrustRangeMax": 5
- }
+ },
+ "showCompositeStrips": true
 }

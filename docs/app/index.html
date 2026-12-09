@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aLOTofImaginArches — funicular analysis of masonry arches</title>
 <link rel="stylesheet" href="../css/ui-kit.css">
-<link rel="stylesheet" href="css/app.css?v=20261208-frcm">
+<link rel="stylesheet" href="css/app.css?v=20261209-strips">
 </head>
 <body>
 
@@ -97,10 +97,10 @@
       <label class="inline">Apply material to
         <select id="gammaTarget"></select>
       </label>
-      <label class="inline"><span id="thickLabel">Thickness m</span>
+      <label class="inline"><span id="thickLabel">Depth along Z m</span>
         <input type="number" id="thick" min="0" step="0.1" value="1">
       </label>
-      <label class="inline">Apply thickness to
+      <label class="inline">Apply depth to
         <select id="thickTarget"></select>
       </label>
       <label class="inline"><span id="blockZLabel">Z start m</span>
@@ -112,7 +112,7 @@
       </label>
       <p data-help-for="#regionRole" data-help-title="Region roles" class="hint">Load-only regions transmit dead weight vertically and follow their structural receivers in animation, without adding independent mechanism bodies. Fixed regions allow detachment and frictionless sliding, but prevent penetration.</p>
       <p id="regionStatus" class="meta"></p>
-      <p data-help-for="#blockZ" data-help-title="Z layers and thickness" class="hint">New blocks occupy [Z, Z + thickness]. Groups sharing Z belong to the same layer.</p>
+      <p data-help-for="#blockZ" data-help-title="Z layers and depth" class="hint">Depth b is the out-of-plane dimension along Z: new blocks occupy [Z, Z + b]. Groups sharing Z belong to the same layer. Arch thickness t is the intrados-to-extrados dimension visible in the XY drawing. Composite strip widths, gaps and edge clearances must fit inside the layer depth b.</p>
       <label><input type="checkbox" id="showGroups"> Group colours</label>
       <label class="inline">Clear blocks in
         <select id="clearTarget"></select>
@@ -183,7 +183,7 @@
         <input type="number" id="ringN" min="1" max="200" value="16">
       </label>
       <button id="makeRing">Generate ring</button>
-      <p id="ringStatus" class="meta">uses the unit weight and thickness above</p>
+      <p id="ringStatus" class="meta">uses the unit weight and Z depth above</p>
     </section>
     <section class="method-section" id="methodThree" data-method-pane="three" hidden data-area="three">
       <h2>3-point circular arch</h2>
@@ -294,7 +294,7 @@
         <input type="number" id="domeAxis" step="0.001" value="0">
       </label>
       <button id="pickAxis">Pick the axis on the drawing</button>
-      <p id="domeStatus" class="meta">off &mdash; constant thickness</p>
+      <p id="domeStatus" class="meta">off &mdash; constant Z depth</p>
     </section>
     </div>
     <div class="pane" id="paneLot" hidden>
@@ -306,7 +306,7 @@
       <label class="inline" id="overlayLayerRow" hidden>Edit / force polygon
         <select id="overlayLayer"></select>
       </label>
-      <label class="inline" id="normalizedThrustRow" hidden><span id="normalizedThrustLabel">Reference H/t</span>
+      <label class="inline" id="normalizedThrustRow" hidden><span id="normalizedThrustLabel">Reference H/b</span>
         <input type="number" id="normalizedThrust" min="0" step="any">
       </label>
       <p id="layerStatus" class="meta"></p>
@@ -356,7 +356,7 @@
       <input id="split" type="range" min="5" max="95" value="50" disabled>
       <p class="meta"><span id="splitValue">&mdash;</span></p>
 
-      <label for="thrustWidth">Thickness of the line</label>
+      <label for="thrustWidth">Line width</label>
       <input id="thrustWidth" type="range" min="0" max="100" value="30">
       <p data-help-for="#thrustWidth" data-help-title="Thrust line width" class="hint">The line of thrust is a band whose width is the force in
         each segment, against the largest. This says how wide the largest is
@@ -408,9 +408,13 @@
         <h2>Strip properties</h2>
         <label>Width of one strip (mm) <input id="rfWidth" type="number" min="0" step="any" value="250"></label>
         <div class="row">
-          <label>Adjacent strips <input id="rfCount" type="number" min="1" step="1" value="1"></label>
+          <label>Strips side by side <input id="rfCount" type="number" min="1" step="1" value="1"></label>
           <label>Superimposed plies <input id="rfPlies" type="number" min="1" step="1" value="1"></label>
         </div>
+        <label>Clear gap between strips (mm) <input id="rfGap" type="number" min="0" step="any" value="0"></label>
+        <label>Minimum clearance at each edge (mm) <input id="rfEdge" type="number" min="0" step="any" value="0"></label>
+        <p id="rfLayout" class="meta" role="status"></p>
+        <p data-help-for="#rfGap" data-help-title="Strip layout along Z" class="hint">The strip set is centred in the common available depth of its Z layer. Required depth = strip count × strip width + (count − 1) × clear gap + twice the minimum edge clearance. Actual edge clearances are equal and may be larger than the minimum. Gaps and margins add no fibre area or tensile capacity. Superimposed plies share the same footprint.</p>
         <label>Selected stress (MPa) <input id="rfStress" type="number" min="0" step="any"></label>
         <label>Optional total force cap (kN) <input id="rfCap" type="number" min="0" step="any" placeholder="No additional cap"></label>
         <p id="rfCapacity" class="meta"></p>
@@ -603,7 +607,7 @@
                 <thead>
                   <tr>
                     <th>#</th><th>sides</th><th>G(x, y)</th>
-                    <th>weight</th><th id="blockLayerHeader">Z start</th><th id="blockWidthHeader">thickness</th><th>group</th><th></th>
+                    <th>weight</th><th id="blockLayerHeader">Z start</th><th id="blockWidthHeader">Z depth b</th><th>group</th><th></th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -671,6 +675,7 @@ Plain text, with **bold**, *emph*, _underline_ and
         <button data-act="out" title="Zoom out">&minus;</button>
       </div>
       <div class="viewtools" id="solidTools" hidden>
+        <label class="inline"><input type="checkbox" id="showCompositeStrips" checked> Composite strips</label>
         <button data-view3d="front" title="Look at the face">front</button>
         <button data-view3d="corner" title="Three quarters">3/4</button>
         <button data-view3d="alignCenter" id="solidAlignCenter" title="Centre blocks on the mean meridian">center</button>
@@ -709,6 +714,8 @@ Plain text, with **bold**, *emph*, _underline_ and
         <button id="exportAbaqus" type="button" title="Export an Abaqus .inp model">export</button>
         <span class="hint">drag to turn &middot; wheel to zoom &middot; shift-drag to pan</span>
       </div>
+      <div id="solidCompositeLegend" class="composite-legend" hidden></div>
+      <p id="solidCompositeStatus" class="meta plot-status" role="status" hidden></p>
       <p id="abaqusStatus" class="meta plot-status" role="status" hidden></p>
       <p id="plotStatus" class="meta plot-status" hidden>Click a joint for N-M, or generate a circular ring for t/ri.</p>
       <figcaption id="sideCaption">Force polygon</figcaption>
@@ -759,6 +766,6 @@ Plain text, with **bold**, *emph*, _underline_ and
     &middot; Giovanni Castellazzi, DICAM, University of Bologna</p>
 </footer>
 
-<script type="module" src="js/app.js?v=20261208-frcm"></script>
+<script type="module" src="js/app.js?v=20261209-strips"></script>
 </body>
 </html>

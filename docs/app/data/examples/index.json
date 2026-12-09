@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-08",
+ "generated": "2026-12-09",
  "count": 11,
  "examples": [
   {
@@ -79,7 +79,7 @@
    "frame": "physical",
    "image": null,
    "loads": 0,
-   "kB": 14,
+   "kB": 15,
    "about": "An ideal-bond comparison: a thin 16-block circular arch with Kimia FRCM strips on intrados and extrados. Toggle reinforcement in Heyman and compare the original and extended static admissibility domains."
   },
   {

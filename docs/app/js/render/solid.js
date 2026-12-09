@@ -212,7 +212,7 @@ export function visibleFaces(solidList, f, opt = {}) {
       }
       if (lo < near) near = lo;
       if (hi > far) far = hi;
-      raw.push({ face, block, z: sum / face.length, spread: hi - lo });
+      raw.push({ face, block, z: sum / face.length, spread: hi - lo, rim: face.rim ?? null });
     }
   });
 
@@ -239,7 +239,7 @@ export function visibleFaces(solidList, f, opt = {}) {
     // except the two end caps -- and a cap lies in one plane and is short in
     // depth, which is the case that was never in trouble.
     if (deep ? !deep.has(item) : !(item.spread > limit) || item.face.length !== 4) {
-      faces.push({ face: item.face, block: item.block, z: item.z, rim: null });
+      faces.push({ face: item.face, block: item.block, z: item.z, rim: item.rim });
       continue;
     }
     for (let i = 0; i < grid; i++) {
@@ -253,7 +253,8 @@ export function visibleFaces(solidList, f, opt = {}) {
           z: sum / cell.length,
           // The cell's edges run 0:a-b, 1:b-c, 2:c-d, 3:d-a, and each is on the
           // original boundary only when the cell sits against that side.
-          rim: [j === 0, i === grid - 1, j === grid - 1, i === 0],
+          rim: [j === 0 && (item.rim?.[0] ?? true), i === grid - 1 && (item.rim?.[1] ?? true),
+            j === grid - 1 && (item.rim?.[2] ?? true), i === 0 && (item.rim?.[3] ?? true)],
         });
       }
     }

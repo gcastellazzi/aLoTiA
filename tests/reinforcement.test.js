@@ -10,7 +10,7 @@ import { convertModel, scaleModel } from '../docs/app/js/core/units.js';
 import { serialise, deserialise } from '../docs/app/js/core/persist.js';
 import { bestLineForThrust } from '../docs/app/js/core/mechanism.js';
 import { reinforcementForce, validateReinforcement, reinforcementIssues,
-  sectionPoint, fibreAtJoint, jointReinforcements, reinforcedBounds,
+  sectionPoint, fibreAtJoint, jointReinforcements, reinforcedBounds, reinforcementLayout,
   reinforcedDomain, reinforcedAssessment, findReinforcedLine } from '../docs/app/js/core/reinforcement.js';
 
 const catalogue = JSON.parse(fs.readFileSync(new URL('../docs/app/data/materials/frcm.json', import.meta.url))).products;
@@ -148,4 +148,38 @@ test('the shipped reinforced example is admissible only with the adopted fibre c
   const fibres = jointReinforcements(m, m, 'all', data.system);
   assert.ok(reinforcedAssessment(m, solution.fp, solution.crossings, fibres).admissible);
   assert.equal(reinforcedAssessment(m, solution.fp, solution.crossings, m.joints.map(() => [])).admissible, false);
+});
+
+test('one strip is centred, while two strips include a clear gap and both minimum edge margins', () => {
+  const m = arch();
+  const one = reinforcementLayout(m, strip());
+  assert.deepEqual(one.intervals, [[0.375, 0.625]]); close(one.actualEdgeMm, 375);
+  const r = strip({ count: 2, gapMm: 100, edgeMm: 50 });
+  const two = reinforcementLayout(m, r);
+  close(two.occupiedMm, 600); close(two.requiredMm, 700); close(two.actualEdgeMm, 200);
+  assert.deepEqual(two.intervals, [[0.2, 0.45], [0.55, 0.8]]);
+  close(reinforcementForce(r).capacityKN, 2 * reinforcementForce(strip()).capacityKN);
+  // Neither clear gap nor edge clearance is counted as fibre area.
+  close(reinforcementForce(r).capacityKN, reinforcementForce({ ...r, gapMm: 0, edgeMm: 0 }).capacityKN);
+});
+
+test('an exact fit is accepted; insufficient depth after an edit deactivates the strip', () => {
+  const m = arch(), r = strip({ count: 2, gapMm: 100, edgeMm: 50, points: arch().joints.map((j) => j.a) });
+  m.reinforcements = [r]; m.thickness.fill(0.7);
+  assert.ok(reinforcementLayout(m, r).fits); close(reinforcementLayout(m, r).actualEdgeMm, 50);
+  assert.ok(jointReinforcements(m).every((fs) => fs.length === 1));
+  m.thickness.fill(0.699);
+  assert.equal(reinforcementLayout(m, r).fits, false);
+  assert.match(reinforcementIssues(m, r)[0], /including gaps and both edge margins/);
+  assert.ok(jointReinforcements(m).every((fs) => fs.length === 0));
+});
+
+test('gap, edge clearance and the 3D flag round trip, with zero defaults for older strips', () => {
+  const m = arch(); m.reinforcements = [strip({ count: 2, gapMm: 100, edgeMm: 50 })];
+  const back = deserialise(JSON.stringify(serialise({ model: m, showCompositeStrips: false })));
+  assert.equal(back.model.reinforcements[0].gapMm, 100); assert.equal(back.model.reinforcements[0].edgeMm, 50);
+  assert.equal(back.showCompositeStrips, false);
+  assert.ok(reinforcementLayout(m, strip()).fits);
+  assert.equal(validateReinforcement(strip({ gapMm: -1 })), false);
+  assert.equal(validateReinforcement(strip({ edgeMm: Infinity })), false);
 });

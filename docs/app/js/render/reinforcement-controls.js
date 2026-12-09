@@ -1,4 +1,4 @@
-import { reinforcementForce, reinforcementIssues, jointReinforcements } from '../core/reinforcement.js?v=20261208-frcm';
+import { reinforcementForce, reinforcementIssues, reinforcementLayout, jointReinforcements } from '../core/reinforcement.js?v=20261209-strips';
 import { modelInLayer, layersOf } from '../core/layers.js?v=20261112-joints';
 import { blockRole } from '../core/region-roles.js';
 import { figureFont } from './fonts.js';
@@ -69,6 +69,7 @@ export function reinforcementControls(ui, state, hooks) {
     field('Plies').value = 1;
     field('Plies').max = p.maxPlies ?? '';
     field('Count').value = 1;
+    field('Gap').value = 0; field('Edge').value = 0;
     field('Stress').value = p.defaultStress ?? '';
     field('Cap').value = '';
     manualStress = false;
@@ -79,6 +80,7 @@ export function reinforcementControls(ui, state, hooks) {
       product: structuredClone(product()), direction: field('Direction').value,
       layerKey: field('Layer').value, face: field('Face').value, points,
       widthMm: number('Width'), count: number('Count'), plies: number('Plies'),
+      gapMm: number('Gap'), edgeMm: number('Edge'),
       stressMPa: number('Stress'), customStress: manualStress,
       capKN: field('Cap').value.trim() ? number('Cap') : null, enabled: true };
   }
@@ -91,6 +93,12 @@ export function reinforcementControls(ui, state, hooks) {
     const f = reinforcementForce(value());
     field('Capacity').textContent = f ? `A eff = ${f.area.toPrecision(5)} mm² · Tmax = ${f.capacityKN.toPrecision(5)} kN`
       : 'Enter valid dimensions and stress. An undocumented direction requires an explicitly entered stress.';
+    const layout = reinforcementLayout(state.model, value(), state.system);
+    field('Layout').className = `meta${layout && !layout.fits ? ' bad' : ''}`;
+    field('Layout').textContent = layout
+      ? `Depth available ${layout.availableMm.toPrecision(5)} mm · required ${layout.requiredMm.toPrecision(5)} mm. `
+        + (layout.fits ? `Fits centred: ${layout.actualEdgeMm.toPrecision(5)} mm clear at each edge.` : 'Does not fit: reduce strips, gaps or margins, or increase the layer depth.')
+      : 'Select a calibrated structural Z layer to check available depth.';
   }
   function report() {
     const ls = layersOf(state.model).filter((l) => l.indices.some((i) => blockRole(state.model, i) === 'structure'));
@@ -109,6 +117,7 @@ export function reinforcementControls(ui, state, hooks) {
         .filter((fs) => fs.some((f) => f.id === r.id)).length;
       const detail = document.createElement('div'); detail.className = 'meta';
       detail.textContent = `${r.count} × ${r.widthMm} mm · ${r.plies} plies · ${f?.capacityKN.toPrecision(4) ?? '?'} kN · ${coverage} joints`;
+      detail.textContent += ` · gap ${r.gapMm ?? 0} mm · min. edge ${r.edgeMm ?? 0} mm`;
       if (issues.length) detail.textContent += ` · inactive: ${issues.join(' ')}`;
       else if (!coverage && r.enabled !== false) detail.textContent += ' · no joint crossed on this face';
       li.append(check, select, detail, remove); field('List').append(li);
@@ -119,7 +128,7 @@ export function reinforcementControls(ui, state, hooks) {
     selected = r.id;
     cascade('Fibre', { ...r.product, direction: r.direction });
     field('Layer').value = r.layerKey; field('Face').value = r.face;
-    for (const [k, v] of [['Width', r.widthMm], ['Count', r.count], ['Plies', r.plies], ['Stress', r.stressMPa], ['Cap', r.capKN ?? '']]) field(k).value = v;
+    for (const [k, v] of [['Width', r.widthMm], ['Count', r.count], ['Plies', r.plies], ['Gap', r.gapMm ?? 0], ['Edge', r.edgeMm ?? 0], ['Stress', r.stressMPa], ['Cap', r.capKN ?? '']]) field(k).value = v;
     manualStress = !!r.customStress;
     report(); say('Selected. Change properties and Apply, or choose another layer and Copy.'); hooks.draw();
   }
@@ -191,7 +200,8 @@ export function reinforcementControls(ui, state, hooks) {
   }
   for (const [name, next] of [['Fibre', 'Manufacturer'], ['Manufacturer', 'Product'], ['Product', 'Product']]) field(name).addEventListener('change', () => cascade(next));
   field('Direction').addEventListener('change', () => { manualStress = false; field('Stress').value = product()?.stressDirections.includes(field('Direction').value) ? product().defaultStress ?? '' : ''; describe(); });
-  for (const name of ['Width', 'Count', 'Plies', 'Stress', 'Cap']) field(name).addEventListener('input', () => { if (name === 'Stress') manualStress = true; describe(); });
+  for (const name of ['Width', 'Count', 'Plies', 'Gap', 'Edge', 'Stress', 'Cap']) field(name).addEventListener('input', () => { if (name === 'Stress') manualStress = true; describe(); });
+  field('Layer').addEventListener('change', describe);
   field('Trace').addEventListener('click', () => begin('trace'));
   field('Follow').addEventListener('click', () => begin('follow'));
   field('Finish').addEventListener('click', finish);

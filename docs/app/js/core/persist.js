@@ -1,5 +1,5 @@
 import { validateAngularLayer } from './poleni-layers.js';
-import { validateReinforcement } from './reinforcement.js?v=20261208-frcm';
+import { validateReinforcement } from './reinforcement.js?v=20261209-strips';
 /**
  * Saving and reopening a piece of work.
  *
@@ -90,6 +90,7 @@ export function serialise(state, controls = {}, imageName = null) {
     },
     system: state.system ?? 'SI',
     reinforcementEnabled: !!state.reinforcementEnabled,
+    showCompositeStrips: state.showCompositeStrips !== false,
     trace: state.trace
       ? { inner: points(state.trace.inner), outer: points(state.trace.outer) }
       : null,

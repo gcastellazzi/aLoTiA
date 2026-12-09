@@ -35,7 +35,34 @@ export function validateReinforcement(r) {
     && Array.isArray(r.points) && r.points.length >= 2
     && r.points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
     && r.points.slice(1).every((p, i) => Math.hypot(...sub(p, r.points[i])) > 0)
+    && [r.gapMm ?? 0, r.edgeMm ?? 0].every((v) => Number.isFinite(v) && v >= 0)
     && reinforcementForce(r) !== null;
+}
+
+/** A centred strip set, with a clear gap and a minimum margin at EACH edge.
+ * Product dimensions stay in mm; intervals are returned in project Z units.
+ * The minimum structural depth is the common usable space of the layer. */
+export function reinforcementLayout(model, r, system = 'SI') {
+  if (!validateReinforcement(r) || model?.frame?.coordinates !== 'physical'
+    || model.layerMode === 'poleni') return null;
+  const layer = layersOf(model).find((l) => l.key === r.layerKey);
+  const indices = layer?.indices.filter((i) => blockRole(model, i) === 'structure') ?? [];
+  if (!indices.length) return null;
+  const mmPerUnit = SYSTEMS[system].length.toBase * 1000;
+  const availableMm = Math.min(...indices.map((i) => {
+    const group = model.groups?.find((g) => g.id === model.blockGroups?.[i]);
+    return Number.isFinite(model.thickness?.[i]) ? model.thickness[i] : Number(group?.thickness) || 0;
+  })) * mmPerUnit;
+  const gapMm = r.gapMm ?? 0, edgeMm = r.edgeMm ?? 0;
+  const occupiedMm = r.count * r.widthMm + (r.count - 1) * gapMm;
+  const requiredMm = occupiedMm + 2 * edgeMm;
+  const actualEdgeMm = (availableMm - occupiedMm) / 2;
+  const fits = availableMm > 0 && requiredMm <= availableMm + 1e-7;
+  const intervals = fits ? Array.from({ length: r.count }, (_, i) => {
+    const from = (layer.z ?? 0) + (actualEdgeMm + i * (r.widthMm + gapMm)) / mmPerUnit;
+    return [from, from + r.widthMm / mmPerUnit];
+  }) : [];
+  return { availableMm, occupiedMm, requiredMm, actualEdgeMm, gapMm, edgeMm, fits, intervals };
 }
 
 export function reinforcementIssues(model, r, system = 'SI') {
@@ -44,11 +71,9 @@ export function reinforcementIssues(model, r, system = 'SI') {
   if (model.layerMode === 'poleni') return ['Angular / Poleni reinforcement is outside this prototype.'];
   const layer = layersOf(model).find((l) => l.key === r.layerKey);
   if (!layer) return ['The reinforcement layer no longer exists.'];
-  const indices = layer.indices.filter((i) => blockRole(model, i) === 'structure');
-  const available = Math.min(...indices.map((i) => model.thickness?.[i] ?? 0))
-    * SYSTEMS[system].length.toBase * 1000;
-  if (!indices.length || !(available > 0)) return ['This layer has no structural width.'];
-  if (r.widthMm * r.count > available + 1e-7) return ['The adjacent strips exceed the structural width of this layer.'];
+  const layout = reinforcementLayout(model, r, system);
+  if (!layout || !(layout.availableMm > 0)) return ['This layer has no structural depth.'];
+  if (!layout.fits) return [`Required depth ${layout.requiredMm.toPrecision(5)} mm exceeds available depth ${layout.availableMm.toPrecision(5)} mm (including gaps and both edge margins).`];
   return [];
 }
 

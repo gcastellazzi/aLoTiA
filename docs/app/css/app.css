@@ -803,4 +803,9 @@ main { grid-template-columns: 300px minmax(0, 1fr); }
 .reinforcement-list li.selected { background: #e1edf6; }
 .reinforcement-list button { width: auto !important; margin: 3px; }
 #heymanControls { flex-wrap: wrap; }
+.composite-legend { display: flex; flex-wrap: wrap; gap: 5px 14px; padding: 5px 10px; font-size: 11px; color: #435b64; }
+.composite-legend[hidden] { display: none; }
+.composite-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.composite-legend i { width: 15px; height: 7px; border: 1px solid #0003; border-radius: 2px; }
+#rfLayout.bad { color: #A2142F; font-weight: 600; }
 @media (max-width: 620px) { #heymanControls label { display: inline-flex; } }

@@ -1,7 +1,8 @@
 import { installContextHelp } from './render/context-help.js';
-import { reinforcementControls, drawReinforcedSection } from './render/reinforcement-controls.js?v=20261208-frcm';
+import { reinforcementControls, drawReinforcedSection } from './render/reinforcement-controls.js?v=20261209-strips';
+import { compositeSurfaces, splitStripFaces } from './render/reinforcement-solid.js?v=20261209-strips';
 import { jointReinforcements, sectionPoint, reinforcedAssessment, reinforcedDomain,
-  findReinforcedLine } from './core/reinforcement.js?v=20261208-frcm';
+  findReinforcedLine } from './core/reinforcement.js?v=20261209-strips';
 import { settlementMotion, settlementTransforms } from './core/settlement.js';
 import { figureFont, setFigureFont } from './render/fonts.js';
 /**
@@ -52,7 +53,7 @@ import {
 
 import {
   serialise, deserialise, suggestedName, FORMAT,
-} from './core/persist.js?v=20261208-frcm';
+} from './core/persist.js?v=20261209-strips';
 import { abaqusInput, layerAbutments } from './core/abaqus.js?v=20261126-z-export';
 import {
   multiplierInput, mechanismMultiplier, minimumMultiplier, rotationCentres,
@@ -75,7 +76,7 @@ import { cutRadially, blockCentroid, blockArea } from './core/profile.js';
 import {
   frame, projectedBounds, solidCentre, recenteredSolids,
   drawSolids, drawAxis, drawReferenceFrame, parallels, drawParallels,
-} from './render/solid.js';
+} from './render/solid.js?v=20261209-strips';
 
 const DATA = 'data/examples/';
 
@@ -86,6 +87,9 @@ const ui = {
   rfFibre: el('rfFibre'), rfManufacturer: el('rfManufacturer'), rfProduct: el('rfProduct'),
   rfDirection: el('rfDirection'), rfProductInfo: el('rfProductInfo'), rfWidth: el('rfWidth'),
   rfCount: el('rfCount'), rfPlies: el('rfPlies'), rfStress: el('rfStress'), rfCap: el('rfCap'),
+  rfGap: el('rfGap'), rfEdge: el('rfEdge'), rfLayout: el('rfLayout'),
+  showCompositeStrips: el('showCompositeStrips'), solidCompositeLegend: el('solidCompositeLegend'),
+  solidCompositeStatus: el('solidCompositeStatus'),
   rfCapacity: el('rfCapacity'), rfLayer: el('rfLayer'), rfFace: el('rfFace'), rfTrace: el('rfTrace'),
   rfFollow: el('rfFollow'), rfFinish: el('rfFinish'), rfCancel: el('rfCancel'), rfStatus: el('rfStatus'),
   rfList: el('rfList'), rfUpdate: el('rfUpdate'), rfCopy: el('rfCopy'), rfFind: el('rfFind'),
@@ -247,6 +251,7 @@ plotAx.title = 'Plots';
 /** Everything the drawing depends on. */
 const state = {
   reinforcementEnabled: false,
+  showCompositeStrips: true,
   model: null,
   layers: { selection: 'all', overlayLayer: null, settings: {}, normalizedBase: null, overlayThrust: 50 },
   layerContext: null, layerSolutions: [],
@@ -362,7 +367,7 @@ function reinforcedStart(s) {
 }
 
 /** Search only the static family; no hinge or kinematic state is inferred from
- * a reinforced domain boundary. Overlay searches keep exactly one common H/t. */
+ * a reinforced domain boundary. Overlay searches keep exactly one common H/b. */
 async function searchReinforcement(range = false) {
   if (!state.model?.blocks?.length || state.model.frame?.coordinates !== 'physical') {
     ui.rfSearchStatus.textContent = 'Create and calibrate the arch first.'; return;
@@ -446,8 +451,8 @@ async function searchReinforcement(range = false) {
     showSide('heyman'); draw();
     const unit = overlay ? `${SYSTEMS[state.system].force.label}/${SYSTEMS[state.system].length.label}` : SYSTEMS[state.system].force.label;
     ui.rfSearchStatus.textContent = band
-      ? `${overlay ? 'Common H/t' : 'H'} interval ≈ ${band.min.toPrecision(5)}–${band.max.toPrecision(5)} ${unit}; showing ${chosen.toPrecision(5)}. Scan limits: ${band.lo.toPrecision(4)}–${band.hi.toPrecision(4)}; an edge at a scan limit is truncated. Ideal bond; static admissibility only.`
-      : `Admissible equilibrium found at ${overlay ? 'common H/t' : 'H'} = ${chosen.toPrecision(5)} ${unit}. Ideal bond.`;
+      ? `${overlay ? 'Common H/b' : 'H'} interval ≈ ${band.min.toPrecision(5)}–${band.max.toPrecision(5)} ${unit}; showing ${chosen.toPrecision(5)}. Scan limits: ${band.lo.toPrecision(4)}–${band.hi.toPrecision(4)}; an edge at a scan limit is truncated. Ideal bond; static admissibility only.`
+      : `Admissible equilibrium found at ${overlay ? 'common H/b' : 'H'} = ${chosen.toPrecision(5)} ${unit}. Ideal bond.`;
   } catch (e) { ui.rfSearchStatus.textContent = `Search unavailable: ${e.message}`; }
   finally { ui.rfFind.disabled = false; ui.rfRange.disabled = false; }
 }
@@ -737,7 +742,7 @@ function reportAngularControls() {
   ui.blockZ.closest('label').hidden = on;
   ui.thick.closest('label').hidden = angularMode();
   ui.thickTarget.closest('label').hidden = angularMode();
-  ui.blockWidthHeader.textContent = angularMode() ? 'local chord / width' : 'thickness';
+  ui.blockWidthHeader.textContent = angularMode() ? 'local chord / width' : 'Z depth b';
   const old = ui.poleniLayerSelect.value || 'new';
   ui.poleniLayerSelect.replaceChildren();
   for (const [id, text] of [['new', 'New angular layer'], ...(state.model?.poleniLayers ?? []).map((l) => [l.id, layerLabel(l.id)])]) {
@@ -837,7 +842,7 @@ function reportLayers() {
   ui.equivalentSelect.disabled = !state.equivalentLayer.ok;
   ui.equivalentStatus.textContent = state.equivalentLayer.reason;
   const options = ls.map((l) => [l.key, layerLabel(angularMode() ? l.key : l.z)]);
-  const norm = angularMode() ? 'H/c' : 'H/t';
+  const norm = angularMode() ? 'H/c' : 'H/b';
   ui.layerHeading.textContent = angularMode() ? 'Angular layers — Poleni' : 'Z layers';
   ui.forceLayerLabel.textContent = angularMode() ? 'Angular layer' : 'Layer Z';
   const fill = (sel, choices, current) => {
@@ -1054,7 +1059,7 @@ function recomputeOverlay() {
   if (regionIssue || invalid.length || !ls.length || (ui.poleni.checked && !angularMode())) {
     ui.layerStatus.textContent = regionIssue || (ui.poleni.checked && !angularMode()
       ? 'Activate angular layers in Geometry to compare Poleni curves.'
-      : `Superimposed H/t requires a positive, uniform thickness in each layer. Check: ${invalid.map((l) => layerLabel(l.z)).join('; ')}`);
+      : `Superimposed H/b requires a positive, uniform Z depth in each layer. Check: ${invalid.map((l) => layerLabel(l.z)).join('; ')}`);
     state.seq = null; state.pole = null; state.segForces = null; state.crossings = null; state.mech = null;
     setThrustEnabled(false); ui.admissible.textContent = 'No superimposed solution — see Z layers.';
     showThrust(); return;
@@ -1084,7 +1089,7 @@ function recomputeOverlay() {
   reportEnds(ref.construction ? null : endJoints());
   if (ref.construction) reportImposed(ref.construction);
   reportMechanism();
-  const text = `${angularMode() ? 'H/c' : 'H/t'} = ${h.toPrecision(5)} ${SYSTEMS[state.system].force.label}/${SYSTEMS[state.system].length.label}`;
+  const text = `${angularMode() ? 'H/c' : 'H/b'} = ${h.toPrecision(5)} ${SYSTEMS[state.system].force.label}/${SYSTEMS[state.system].length.label}`;
   for (const field of [ui.thrustValue, ui.thrustValueM, ui.thrustValueP]) field.textContent = text;
   state.layerSolutions.forEach((r) => {
     const li = document.createElement('li'); li.style.color = r.colour;
@@ -1908,6 +1913,8 @@ async function loadCatalogue() {
  * densities, which are settings rather than work.
  */
 function newWork() {
+  ui.solidCompositeLegend.replaceChildren(); ui.solidCompositeLegend.hidden = true;
+  ui.solidCompositeStatus.hidden = true;
   reinforcementMode(false);
   resetLayers();
   ui.regionRole.value = 'structure';
@@ -4333,7 +4340,7 @@ function drawRadiusView() {
     const scaled = analysisModel()?.frame?.coordinates === 'physical';
     const current = pts.find((p) => Math.abs(p.tri - state.ringStudySource?.tri) < 1e-9)
       ?? pts[pts.length - 1];
-    const mode = state.ringStudySource?.poleni ? 'Poleni dome lune' : 'constant thickness';
+    const mode = state.ringStudySource?.poleni ? 'Poleni dome lune' : 'constant Z depth';
     const band = bands
       ? `band ${bands.rows.length}/${bands.total} thicknesses`
         + `${bands.running ? ' (running)' : ''} · `
@@ -4992,7 +4999,7 @@ function reportScale() {
   ui.applyImageRefScale.disabled = refCount !== 2;
   ui.applyImageSize.disabled = !(m && m.imageSize);
   ui.gammaLabel.textContent = `Unit weight ${sys.density.label}`;
-  ui.thickLabel.textContent = `Thickness ${sys.length.label}`;
+  ui.thickLabel.textContent = `Depth along Z ${sys.length.label}`;
   const widthUnit = m?.frame?.coordinates === 'physical' ? sys.length.label : 'px';
   ui.subnormalWidthLabel.textContent = `Approx. block width ${widthUnit}`;
 
@@ -6031,11 +6038,11 @@ function drawSolidView() {
     }
   }
 
-  const rawList = solids(shown, {
+  let rawList = solids(shown, {
     poleni: dome.poleni,
     axisX: dome.axisX,
     angleDeg: dome.angleDeg,
-    thickness: assignedThicknesses(),
+    thickness: dome.poleni ? assignedThicknesses() : m.thickness ?? assignedThicknesses(),
     z: m.blocks.map((_, i) => blockZ(m, i)),
     layerDefinitions: angularMode() ? m.blocks.map((_, i) => angularLayerForBlock(m, i)) : null,
     referenceRadius: m.poleniRadius,
@@ -6043,8 +6050,23 @@ function drawSolidView() {
     align: state.solidAlign,
     full: dome.poleni && !!ui.full3D?.checked,
   });
+  const composites = state.showCompositeStrips && !dome.poleni && !(ui.showMech.checked && state.mech)
+    ? compositeSurfaces(m, state.system) : { solids: [], colours: [], legend: [], issues: [] };
+  rawList = splitStripFaces(rawList, composites);
   const centre3 = dome.poleni ? structuralSolidCentre(shown) : solidCentre(rawList);
-  const list = recenteredSolids(rawList, centre3);
+  const list = recenteredSolids([...rawList, ...composites.solids], centre3);
+  ui.solidCompositeLegend.replaceChildren();
+  for (const entry of composites.legend) {
+    const item = document.createElement('span'), swatch = document.createElement('i');
+    swatch.style.backgroundColor = `rgb(${entry.rgb.join(',')})`; item.append(swatch, entry.label);
+    ui.solidCompositeLegend.append(item);
+  }
+  ui.solidCompositeLegend.hidden = !composites.legend.length || sideView() !== 'solid';
+  ui.solidCompositeStatus.textContent = !state.showCompositeStrips ? ''
+    : composites.issues.length ? `${composites.issues.length} strip set(s) hidden / inactive: ${composites.issues.map((q) => q.reason).join(' ')}`
+      : dome.poleni && m.reinforcements?.length ? 'Composite display is available for Z layers.'
+        : ui.showMech.checked && state.mech && m.reinforcements?.length ? 'Composite strips are displayed in the undeformed view.' : '';
+  ui.solidCompositeStatus.hidden = !ui.solidCompositeStatus.textContent || sideView() !== 'solid';
 
   // THE PARALLELS ARE PART OF THE SUBJECT, not an overlay on it. They reach
   // right round the axis while the lune is a slice, so they have to be in the
@@ -6084,6 +6106,9 @@ function drawSolidView() {
     highlight = m.blocks.map((_, i) => blockLayerKey(m, i) === state.layers.selection
       ? (highlight?.[i] ?? [224, 155, 71]) : [220, 220, 220]);
   }
+  if (composites.solids.length) highlight = [
+    ...m.blocks.map((_, i) => highlight?.[i] ?? [196, 156, 110]), ...composites.colours,
+  ];
 
   // UNDER THE MASONRY, not over it. Drawn last, the far half of each circle
   // crossed the stones in front of it and the solid stopped reading as solid --
@@ -6473,7 +6498,7 @@ function reportDome() {
   ui.pickAxis.disabled = !dome.poleni;
 
   if (!dome.poleni) {
-    ui.domeStatus.textContent = 'off — constant thickness';
+    ui.domeStatus.textContent = 'off — constant Z depth';
     return;
   }
   if (!m || !m.blocks || !m.blocks.length) {
@@ -7265,7 +7290,7 @@ for (const f of [ui.gamma, ui.thick]) {
   f.addEventListener('change', () => {
     const select = f === ui.gamma ? ui.gammaTarget : ui.thickTarget;
     const label = select.value === 'all' ? 'all groups' : select.value === 'new' ? 'new blocks' : `group ${select.selectedIndex}`;
-    appendLog(`${f === ui.gamma ? 'Changed material' : 'Changed thickness'} for ${label}`);
+    appendLog(`${f === ui.gamma ? 'Changed material' : 'Changed Z depth'} for ${label}`);
   });
 }
 ui.lotLayer.addEventListener('change', () => changeLayer(ui.lotLayer.value));
@@ -7651,6 +7676,7 @@ function showSide(which) {
   ui.logPane.hidden = !log;
   document.querySelector('.viewtools[data-ax="side"]').hidden = notes || log || table;
   el('solidTools').hidden = !solid;
+  if (!solid) { ui.solidCompositeLegend.hidden = true; ui.solidCompositeStatus.hidden = true; }
   ui.radiusMetric.hidden = !radius;
   ui.plotStatus.hidden = !heyman && !radius;
   ui.heymanControls.hidden = !heyman;
@@ -7663,7 +7689,7 @@ function showSide(which) {
     : solid
     ? (ui.poleni.checked
       ? (ui.full3D?.checked ? 'Blocks — whole dome' : 'Blocks — dome lune')
-      : 'Blocks — constant thickness')
+      : 'Blocks — constant Z depth')
     : heyman ? 'Heyman N-M diagram'
       : radius ? 'Thickness study'
         : notes ? 'Project notes'
@@ -7693,6 +7719,9 @@ ui.tableFilter.addEventListener('change', () => {
   renderBlockTable();
 });
 ui.tabSolid.addEventListener('click', () => showSide('solid'));
+ui.showCompositeStrips.addEventListener('change', () => {
+  state.showCompositeStrips = ui.showCompositeStrips.checked; state.solidFit = null; draw();
+});
 ui.tabHeyman.addEventListener('click', () => showSide('heyman'));
 ui.tabRadius.addEventListener('click', () => showSide('radius'));
 ui.tabNotes.addEventListener('click', () => showSide('notes'));
@@ -7783,7 +7812,7 @@ ui.poleni.addEventListener('change', () => {
   ui.sideCaption.textContent = sideView() === 'solid'
     ? (ui.poleni.checked
       ? (ui.full3D?.checked ? 'Blocks — whole dome' : 'Blocks — dome lune')
-      : 'Blocks — constant thickness')
+      : 'Blocks — constant Z depth')
     : sideView() === 'heyman' ? 'Heyman N-M diagram'
       : sideView() === 'radius' ? 'Thickness study'
         : sideView() === 'notes' ? 'Project notes'
@@ -8086,6 +8115,8 @@ function openWork(text, { source = null } = {}) {
 
   resetLayers(data.layers);
   state.model = data.model;
+  state.showCompositeStrips = data.showCompositeStrips !== false;
+  ui.showCompositeStrips.checked = state.showCompositeStrips;
   reinforcementMode(!!data.reinforcementEnabled); reinforcementEditor.reset();
   clearPlotState();
   state.trace = data.trace
